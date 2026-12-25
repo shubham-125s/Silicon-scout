@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
@@ -99,13 +100,47 @@ def test_an_agent_that_never_finishes_is_stopped(graph_file, monkeypatch):
     assert len(model.prompts) == 2 + 3
 
 
-def test_the_command_lets_an_agent_use_all_its_steps_and_shows_them(graph_file, capsys):
+def test_the_command_lets_an_agent_use_all_its_steps_and_shows_them(graph_file, tmp_path, capsys):
     model = ScriptedModel(responses=[*[use("run_rule", sparql=RULE) for _ in range(agents.MAX_STEPS - 1)],
                                      AIMessage("done"), verdict(ONE)], offered=[], prompts=[])
-    asyncio.run(agents.hunt(model, server.mcp, "case01", limit=1))
+    asyncio.run(agents.hunt(model, server.mcp, "case01", limit=1, saved=tmp_path / "runs.sqlite"))
     shown = capsys.readouterr()
     assert '"likely_mistake"' in shown.out
     assert shown.err.count("run_rule") == agents.MAX_STEPS - 1
+
+
+class BusyModel(ScriptedModel):
+    """Raises instead of answering when the script says "busy", like Gemini's 503 errors."""
+
+    def _generate(self, messages, *args, **kwargs):
+        reply = super()._generate(messages, *args, **kwargs)
+        if reply.generations[0].message.content == "busy":
+            raise ConnectionError("503")
+        return reply
+
+
+def test_a_stopped_run_continues_where_it_was_and_a_finished_one_starts_again(graph_file, tmp_path, capsys):
+    def run(*answers):
+        model = BusyModel(responses=list(answers), offered=[], prompts=[])
+        try:
+            asyncio.run(agents.hunt(model, server.mcp, "case01", limit=2, saved=tmp_path / "runs.sqlite"))
+        except (ConnectionError, ExceptionGroup):  # the MCP client may wrap the error
+            assert answers[-1].content == "busy"
+        return len(model.prompts), capsys.readouterr()
+
+    busy = AIMessage("busy")
+    calls, shown = run(use("query_ontology", sparql=RULE), use("run_rule", sparql=RULE), busy)  # Scout is cut off
+    assert calls == 3 and "run the same command" in shown.err
+
+    calls, shown = run(AIMessage("done"), verdict(ONE), busy)  # Scout goes on, then the Investigator is cut off
+    assert calls == 3 and json.dumps(RULE) in shown.out and "likely_mistake" in shown.out
+
+    calls, shown = run(verdict(TWO, "not_a_mistake"))  # only the last finding is left, earlier results are shown again
+    assert calls == 1
+    assert json.dumps(RULE) in shown.out and "likely_mistake" in shown.out and "not_a_mistake" in shown.out
+
+    calls, shown = run(AIMessage("I give up"))  # finished runs are not continued
+    assert calls == 1 and "likely_mistake" not in shown.out
 
 
 def test_the_key_is_read_from_the_env_file(tmp_path, monkeypatch):

@@ -5,7 +5,7 @@ Investigator checks the findings one by one and gives a verdict with evidence.
 
     python -m siliconscout.agents case01 --limit 3
 
-It needs GEMINI_API_KEY in .env. GEMINI_MODEL is optional.
+It needs GEMINI_API_KEY in .env. GEMINI_MODEL is optional. If it stops, the same command continues the run.
 """
 
 import argparse
@@ -21,6 +21,7 @@ from typing import Annotated, Literal, TypedDict
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.rate_limiters import InMemoryRateLimiter
 from langchain_core.tools import StructuredTool, ToolException
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from mcp import Client, StdioServerParameters
@@ -101,8 +102,8 @@ def build_agent(model, tools: list, answer: type[BaseModel] | None = None):
     return graph.compile()
 
 
-async def build_graph(model, client: Client):
-    """load_case -> scout -> investigate (once per finding)"""
+async def build_graph(model, client: Client, saver=None):
+    """load_case -> scout -> investigate (once per finding). The saver stores progress after each step."""
     tools = await mcp_tools(client)
     scout_agent = build_agent(model, [tools["query_ontology"], tools["run_rule"]])
     investigator_agent = build_agent(model, [tools["query_ontology"]], answer=Verdict)
@@ -135,7 +136,7 @@ async def build_graph(model, client: Client):
     graph.add_edge("load_case", "scout")
     graph.add_conditional_edges("scout", next_finding, ["investigate", END])
     graph.add_conditional_edges("investigate", next_finding, ["investigate", END])
-    return graph.compile()
+    return graph.compile(checkpointer=saver)
 
 
 def last_rule(messages: list) -> tuple[str, list[dict]]:
@@ -179,14 +180,26 @@ def read_env(path: Path) -> None:
             os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
 
 
-async def hunt(model, server, case_id: str, limit: int) -> None:
-    async with Client(server) as client:
-        graph = await build_graph(model, client)
-        # Print each result as it arrives, so a used-up quota does not lose the earlier ones.
-        async for update in graph.astream({"case_id": case_id, "limit": limit}):
-            for node, result in update.items():
-                if node != "load_case":
-                    print(json.dumps({node: result}, indent=2), flush=True)
+async def hunt(model, server, case_id: str, limit: int, saved: Path) -> None:
+    """Run the agents and print each result as it arrives. An unfinished run of the same case is continued."""
+    config = {"configurable": {"thread_id": case_id}}
+    async with Client(server) as client, AsyncSqliteSaver.from_conn_string(str(saved)) as saver:
+        graph = await build_graph(model, client, saver)
+        start = {"case_id": case_id, "limit": limit}
+        old = await graph.aget_state(config)
+        if old.next:
+            start = None  # tells LangGraph to continue from the saved step
+            print(f"Continuing the unfinished run, with its old limit. Delete {saved} to start over.", file=sys.stderr)
+            print(json.dumps({"so far": {k: v for k, v in old.values.items() if k != "case"}}, indent=2), flush=True)
+        try:
+            async for update in graph.astream(start, config, durability="sync"):
+                for node, result in update.items():
+                    if node != "load_case":
+                        print(json.dumps({node: result}, indent=2), flush=True)
+        except Exception:
+            print("Stopped. Progress is saved, run the same command again to continue.", file=sys.stderr)
+            raise
+        await saver.adelete_thread(case_id)
 
 
 def main() -> None:
@@ -202,7 +215,7 @@ def main() -> None:
     model = ChatGoogleGenerativeAI(model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
                                    rate_limiter=InMemoryRateLimiter(requests_per_second=5 / 60))
     server = StdioServerParameters(command=sys.executable, args=["-m", "siliconscout.server"], cwd=ROOT)
-    asyncio.run(hunt(model, server, args.case, args.limit))
+    asyncio.run(hunt(model, server, args.case, args.limit, saved=ROOT / "build" / "runs.sqlite"))
 
 
 if __name__ == "__main__":

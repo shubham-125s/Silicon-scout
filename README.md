@@ -3,7 +3,7 @@
 Finds hardware description mistakes in Linux device tree files for Qualcomm chips, and learns a rule from each fix.
 
 **Status: day 1 of 3.** The golden set, one hand-written rule, the ontology, the MCP server and the two agents exist.
-The agents are tested with a scripted model only. They have not been run with a real LLM yet, so there are no agent results.
+The agents are tested with a scripted model only. No run with a real LLM has finished yet, so there are no agent results.
 
 ## What exists
 
@@ -65,8 +65,10 @@ Limits:
 | `run_rule` | Runs a rule, which is a SPARQL SELECT that returns `?source`. Reports each suspicious place once. |
 
 - The agent writes the queries, so `FROM` (can open local files) and `SERVICE` (calls other computers) are refused.
+- `rdflib` tries every pair when a query names two supplies. The server matches connected patterns first instead, which
+  took one query from over 30 seconds to 0.23 seconds.
 - A query is stopped after 30 seconds. A graph that contains `test` boards is refused.
-- The first query loads the graph, which took 18 seconds. The swap rule then took 0.7 seconds and found 17 places.
+- The first query loads the graph, which took 18 seconds. The swap rule then took 0.2 seconds and found 17 places.
 - There is no search over the binding texts yet. Supply names, required flags and descriptions are in the graph.
 
 ## Agents
@@ -84,7 +86,14 @@ Safeguards in code, not in the prompt:
 - The rule and findings are taken from the tool results, not from what the model says it found.
 - A verdict that cites no evidence, or a place that no tool returned, becomes `unsure`.
 - Each agent run stops after 10 model calls. Only the first findings are investigated (3 by default).
+- Progress is saved after each step in `build/runs.sqlite`. If a run stops, the same command continues it.
 - Scout sees only the chosen case. It has no `past_fixes` tool, so the case01 test stays fair.
+
+Real runs so far, both with `gemini-3.8-flash` on case01, 25 December 2026:
+
+1. Stopped after 3 model calls by a bug in this project (a step limit that was too low). Fixed.
+2. Stopped after 5 model calls because Gemini answered 503 (high demand). Scout had not written a rule yet. Its last
+   query compared the two voltages on all boards, and was stopped at 30 seconds. That query is now fast.
 
 Gemini's free tier has a small daily limit, and Google may use what is sent to it to improve its products. The agents
 only send public Linux data. `GEMINI_MODEL` in `.env` changes the model (default `gemini-3.8-flash`).
@@ -92,7 +101,7 @@ only send public Linux data. `GEMINI_MODEL` in `.env` changes the model (default
 ## Run it
 
 ```sh
-pip install rdflib pyyaml "mcp>=2" langgraph langchain-google-genai pytest ruff
+pip install rdflib pyyaml "mcp>=2" langgraph langgraph-checkpoint-sqlite langchain-google-genai pytest ruff
 pytest -q
 python -m siliconscout.swap_rule path/to/linux/arch/arm64/boot/dts/qcom
 python -m siliconscout.ontology path/to/linux build/ontology.ttl   # about 3 minutes, Linux is only read
