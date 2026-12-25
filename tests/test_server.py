@@ -5,19 +5,9 @@ import pytest
 from mcp import Client
 
 from siliconscout import server
-from siliconscout.ontology import DTS, build
+from siliconscout.ontology import DTS
 
 SUPPLIES = "SELECT ?source WHERE { ?s a ss:Supply ; ss:source ?source }"
-
-
-@pytest.fixture
-def graph_file(linux, tmp_path, monkeypatch):
-    path = tmp_path / "ontology.ttl"
-    build(linux)[0].serialize(path)
-    monkeypatch.setattr(server, "GRAPH", path)
-    server.load.cache_clear()
-    yield path
-    server.load.cache_clear()
 
 
 def call(tool, **arguments):

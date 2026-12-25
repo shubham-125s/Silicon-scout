@@ -110,7 +110,7 @@ def run_rule(sparql: str) -> dict[str, Any]:
     findings: dict[str, dict] = {}
     for row in select(sparql, must_return="source"):
         findings.setdefault(row.get("source"), row)
-    return {"places": len(findings), "findings": list(findings.values())[:MAX_ROWS]}
+    return {"places": len(findings), "findings": [findings[source] for source in sorted(findings, key=str)][:MAX_ROWS]}
 
 
 if __name__ == "__main__":

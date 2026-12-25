@@ -1,6 +1,7 @@
 import pytest
 
-from siliconscout.ontology import BINDINGS, DTS
+from siliconscout import server
+from siliconscout.ontology import BINDINGS, DTS, build
 
 CHIP = """/ {
 	soc@0 {
@@ -53,3 +54,13 @@ def linux(tmp_path):
         (tmp_path / DTS / f"{name}.dts").write_text(BOARD.replace("{name}", name))
     (tmp_path / BINDINGS / "phy.yaml").write_text(RULE)
     return tmp_path
+
+
+@pytest.fixture
+def graph_file(linux, tmp_path, monkeypatch):
+    path = tmp_path / "ontology.ttl"
+    build(linux)[0].serialize(path)
+    monkeypatch.setattr(server, "GRAPH", path)
+    server.load.cache_clear()
+    yield path
+    server.load.cache_clear()

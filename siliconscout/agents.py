@@ -1,0 +1,204 @@
+"""Two LangGraph agents that use the MCP tools.
+
+Scout reads one past fix, writes a rule for that mistake and runs it on every board.
+Investigator checks the findings one by one and gives a verdict with evidence.
+
+    python -m siliconscout.agents case01 --limit 3
+
+It needs GEMINI_API_KEY in .env. GEMINI_MODEL is optional.
+"""
+
+import argparse
+import asyncio
+import json
+import operator
+import os
+import sys
+from pathlib import Path
+from typing import Annotated, Literal, TypedDict
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.rate_limiters import InMemoryRateLimiter
+from langchain_core.tools import StructuredTool, ToolException
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode
+from mcp import Client, StdioServerParameters
+from pydantic import BaseModel, ValidationError
+
+ROOT = Path(__file__).parent.parent
+MAX_STEPS = 10  # model calls per agent run; the free tier allows few calls a day
+
+# These prompts must not hint at any particular mistake: the agent has to learn it from the case.
+SCOUT = """You find hardware description mistakes in Linux device tree files for Qualcomm boards.
+You get one mistake that a maintainer already fixed. Write a rule, a SPARQL SELECT that returns ?source, which finds
+the same kind of mistake on other boards. The fixed board itself is already correct, so the rule will not match it.
+First use query_ontology to learn how the graph describes the parts in the fix. Then test your rule with run_rule and
+improve it: it should match the cause of the mistake, not one board's names, and it should not match correct boards.
+The last rule that runs is your answer. When you are satisfied, reply with one sentence that explains the rule."""
+
+INVESTIGATOR = """You check one suspicious place in a Linux device tree file for a Qualcomm board.
+A rule learned from a past fix matched it, but rules can be wrong. Use query_ontology to look for evidence for and
+against, such as how boards with the same chip or the same kind of block do it. Then call Verdict.
+In sources, list the ?source values from the tool results that your reason relies on. Use "unsure" if the evidence is
+weak or mixed."""
+
+
+class Verdict(BaseModel):
+    """Give your final answer about the suspicious place."""
+
+    verdict: Literal["likely_mistake", "not_a_mistake", "unsure"]
+    reason: str
+    sources: list[str]
+
+
+class Hunt(TypedDict):
+    case_id: str
+    limit: int  # how many findings to investigate
+    case: dict
+    rule: str
+    findings: list[dict]
+    verdicts: Annotated[list[dict], operator.add]
+
+
+async def mcp_tools(client: Client) -> dict[str, StructuredTool]:
+    """Offer the MCP tools to LangChain. The langchain-mcp-adapters package does not support MCP 2 yet."""
+    def wrap(tool) -> StructuredTool:
+        async def call(**arguments) -> str:
+            result = await client.call_tool(tool.name, arguments)
+            text = "\n".join(part.text for part in result.content)
+            if result.is_error:
+                raise ToolException(text)
+            return text
+        return StructuredTool.from_function(coroutine=call, name=tool.name, description=tool.description,
+                                            args_schema=tool.input_schema, handle_tool_error=True)
+    return {tool.name: wrap(tool) for tool in (await client.list_tools()).tools}
+
+
+def build_agent(model, tools: list, answer: type[BaseModel] | None = None):
+    """The usual agent loop: the model asks for tools, reads the results, and repeats until it answers."""
+    bound = model.bind_tools([*tools, answer] if answer else tools)
+
+    async def think(state: MessagesState) -> dict:
+        return {"messages": [await bound.ainvoke(state["messages"])]}
+
+    def next_step(state: MessagesState) -> str:
+        calls = state["messages"][-1].tool_calls
+        steps = sum(isinstance(message, AIMessage) for message in state["messages"])
+        answered = answer and any(call["name"] == answer.__name__ for call in calls)
+        return "tools" if calls and not answered and steps < MAX_STEPS else END
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("think", think)
+    graph.add_node("tools", ToolNode(tools))
+    graph.add_edge(START, "think")
+    graph.add_conditional_edges("think", next_step, ["tools", END])
+    graph.add_edge("tools", "think")
+    return graph.compile()
+
+
+async def build_graph(model, client: Client):
+    """load_case -> scout -> investigate (once per finding)"""
+    tools = await mcp_tools(client)
+    scout_agent = build_agent(model, [tools["query_ontology"], tools["run_rule"]])
+    investigator_agent = build_agent(model, [tools["query_ontology"]], answer=Verdict)
+
+    async def load_case(state: Hunt) -> dict:
+        cases = (await client.call_tool("past_fixes", {})).structured_content["result"]
+        return {"case": next(case for case in cases if case["id"] == state["case_id"])}
+
+    async def scout(state: Hunt) -> dict:
+        ask = [SystemMessage(SCOUT), HumanMessage(json.dumps(state["case"]))]
+        messages = (await scout_agent.ainvoke({"messages": ask}))["messages"]
+        rule, findings = last_rule(messages)
+        return {"rule": rule, "findings": findings}
+
+    async def investigate(state: Hunt) -> dict:
+        finding = state["findings"][len(state["verdicts"])]
+        question = json.dumps({"past_fix": state["case"], "rule": state["rule"], "suspicious_place": finding})
+        messages = (await investigator_agent.ainvoke(
+            {"messages": [SystemMessage(INVESTIGATOR), HumanMessage(question)]}))["messages"]
+        return {"verdicts": [{"finding": finding, **read_verdict(messages, finding).model_dump()}]}
+
+    def next_finding(state: Hunt) -> str:
+        return "investigate" if len(state["verdicts"]) < min(state["limit"], len(state["findings"])) else END
+
+    graph = StateGraph(Hunt)
+    graph.add_node("load_case", load_case)
+    graph.add_node("scout", scout)
+    graph.add_node("investigate", investigate)
+    graph.add_edge(START, "load_case")
+    graph.add_edge("load_case", "scout")
+    graph.add_conditional_edges("scout", next_finding, ["investigate", END])
+    graph.add_conditional_edges("investigate", next_finding, ["investigate", END])
+    return graph.compile()
+
+
+def last_rule(messages: list) -> tuple[str, list[dict]]:
+    """The last rule that ran without an error, with what the tool found, not what the model says it found."""
+    calls = {}
+    rule, findings = "", []
+    for message in messages:
+        if isinstance(message, AIMessage):
+            calls = {call["id"]: call["args"] for call in message.tool_calls}
+        elif isinstance(message, ToolMessage) and message.name == "run_rule" and message.status != "error":
+            rule, findings = calls[message.tool_call_id]["sparql"], json.loads(message.content)["findings"]
+    return rule, findings
+
+
+def read_verdict(messages: list, finding: dict) -> Verdict:
+    """Accept a verdict only if it cites places that a tool really returned."""
+    calls = [call["args"] for call in messages[-1].tool_calls if call["name"] == "Verdict"]
+    if not calls:
+        return Verdict(verdict="unsure", reason="The investigator gave no verdict.", sources=[])
+    try:
+        verdict = Verdict(**calls[0])
+    except ValidationError as error:
+        return Verdict(verdict="unsure", reason=f"The verdict had the wrong shape: {error}", sources=[])
+    seen = {finding["source"]}
+    for message in messages:
+        if isinstance(message, ToolMessage) and message.status != "error":
+            seen |= {str(value) for row in json.loads(message.content)["rows"] for value in row.values()}
+    unseen = [source for source in verdict.sources if source not in seen]
+    if unseen or not verdict.sources:
+        problem = f"cites places no tool returned: {unseen}" if unseen else "cites no evidence"
+        return Verdict(verdict="unsure", reason=f"Not trusted, it {problem}. It said {verdict.verdict}: {verdict.reason}",
+                       sources=[])
+    return verdict
+
+
+def read_env(path: Path) -> None:
+    """Load KEY=value lines. Variables that are already set win."""
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        name, equals, value = line.partition("=")
+        if equals and not name.lstrip().startswith("#"):
+            os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
+async def hunt(case_id: str, limit: int) -> None:
+    from langchain_google_genai import ChatGoogleGenerativeAI  # slow to import, and the tests do not need it
+
+    model = ChatGoogleGenerativeAI(model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+                                   rate_limiter=InMemoryRateLimiter(requests_per_second=5 / 60))
+    server = StdioServerParameters(command=sys.executable, args=["-m", "siliconscout.server"], cwd=ROOT)
+    async with Client(server) as client:
+        graph = await build_graph(model, client)
+        # Print each result as it arrives, so a used-up quota does not lose the earlier ones.
+        async for update in graph.astream({"case_id": case_id, "limit": limit}, {"recursion_limit": limit + 5}):
+            for node, result in update.items():
+                if node != "load_case":
+                    print(json.dumps({node: result}, indent=2), flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Learn a rule from one past fix and look for the mistake elsewhere.")
+    parser.add_argument("case", choices=["case01", "case07", "case10", "case12", "case17"], help="a teach case")
+    parser.add_argument("--limit", type=int, default=3, help="how many findings to investigate (default 3)")
+    args = parser.parse_args()
+    read_env(ROOT / ".env")
+    if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
+        sys.exit("No GEMINI_API_KEY. Put GEMINI_API_KEY=... in .env (free key: https://aistudio.google.com/apikey)")
+    asyncio.run(hunt(args.case, args.limit))
+
+
+if __name__ == "__main__":
+    main()
