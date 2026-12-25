@@ -41,17 +41,17 @@ regulator-max-microvolt = <1256000>;","In the ACPI DSDT table, PPP_RESOURCE_ID_L
 case14,test,glymur-crd.dtsi,wrong_voltage,ontology,"regulator-min-microvolt = <1504000>;
 regulator-max-microvolt = <1504000>;","regulator-min-microvolt = <3304000>;
 regulator-max-microvolt = <3304000>;","L8B0 supplies the 3.3 V rail of the PTN3222 eUSB2 repeaters, but is configured to 1.504 V. Set it to the right range.",https://git.kernel.org/torvalds/c/663f5e10dd2f,yes,
-case15,test,sm8750-mtp.dts,wrong_voltage,outside_document,regulator-min-microvolt = <1200000>;,regulator-min-microvolt = <1800000>;,"The NT37801 Spec V1.0 chapter ""5.7.1 Power On Sequence"" states VDDI=1.65V~1.95V, so set sufficient voltage for panel nt37801. While 1.65V is within the range accepted by the panel, the power grid documentation specifies L12B as a 1.8V rail, so set the minimum to 1.8V to match what the hardware is expected to use.",https://git.kernel.org/torvalds/c/bf48271e14a3,,
-case16,test,sda660-inforce-ifc6560.dts,wrong_voltage,ontology,regulator-max-microvolt = <1896000>;,regulator-max-microvolt = <1804000>;,"L10A, being a fixed regulator, should have min_voltage = max_voltage, otherwise fixed rulator fails to probe. Fix the max_voltage range to be equal to minimum.",https://git.kernel.org/torvalds/c/1dd7d9d41ded,,
+case15,test,sm8750-mtp.dts,wrong_voltage,outside_document,regulator-min-microvolt = <1200000>;,regulator-min-microvolt = <1800000>;,"The NT37801 Spec V1.0 chapter ""5.7.1 Power On Sequence"" states VDDI=1.65V~1.95V, so set sufficient voltage for panel nt37801. While 1.65V is within the range accepted by the panel, the power grid documentation specifies L12B as a 1.8V rail, so set the minimum to 1.8V to match what the hardware is expected to use.",https://git.kernel.org/torvalds/c/bf48271e14a3,yes,"Weak: the voltage range comes from the data sheet of the screen, which is not in Linux."
+case16,test,sda660-inforce-ifc6560.dts,wrong_voltage,ontology,regulator-max-microvolt = <1896000>;,regulator-max-microvolt = <1804000>;,"L10A, being a fixed regulator, should have min_voltage = max_voltage, otherwise fixed rulator fails to probe. Fix the max_voltage range to be equal to minimum.",https://git.kernel.org/torvalds/c/1dd7d9d41ded,yes,
 case17,teach,sdm660-xiaomi-lavender.dts,missing_supply,binding,,vdda-pll-supply = <&vreg_l10a_1p8>;,Fixes the following dtbs check error:  phy@c012000: 'vdda-pll-supply' is a required property,https://git.kernel.org/torvalds/c/dbf62a117a1b,yes,
 case18,test,eliza-cqs-som.dtsi,missing_supply,binding,,"&pm7550ba_eusb2_repeater {
 vdd18-supply = <&vreg_l7b>;
 vdd3-supply = <&vreg_l17b>;
-};",Hardware works better when it's powered. Wire up the associated regulators.,https://git.kernel.org/torvalds/c/b3938d240803,,
+};",Hardware works better when it's powered. Wire up the associated regulators.,https://git.kernel.org/torvalds/c/b3938d240803,yes,"The fix is right, but it cannot be scored: eliza-evk.dtsi now sets the same supplies, so the rebuilt board has no mistake."
 case19,test,sdm845-db845c.dts,missing_supply,outside_document,,"vreg_l23a_3p3: ldo23 {
 regulator-min-microvolt = <3300000>;
 regulator-max-microvolt = <3312000>;
 regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 };
-vdd-3.3-ch1-supply = <&vreg_l23a_3p3>;",Specify power supply for the second chain / antenna output of the onboard WiFi chip.,https://git.kernel.org/torvalds/c/c303e89f7f17,,
-case20,test,sm6125-xiaomi-ginkgo-common.dtsi,missing_supply,binding,,vbus-supply = <&pmi632_vbus>;,"VBUS supply property was moved from pmi632 typec node to USB-C connector. This fixes the following warning in kernel message. pmic@2:typec@1500: supply vdd-vbus not found, using dummy regulator",https://git.kernel.org/torvalds/c/a44338975cf8,,
+vdd-3.3-ch1-supply = <&vreg_l23a_3p3>;",Specify power supply for the second chain / antenna output of the onboard WiFi chip.,https://git.kernel.org/torvalds/c/c303e89f7f17,yes,"Weak: a board may have only one antenna. The label says the evidence is outside Linux, but similar boards give a clue."
+case20,test,sm6125-xiaomi-ginkgo-common.dtsi,missing_supply,binding,,vbus-supply = <&pmi632_vbus>;,"VBUS supply property was moved from pmi632 typec node to USB-C connector. This fixes the following warning in kernel message. pmic@2:typec@1500: supply vdd-vbus not found, using dummy regulator",https://git.kernel.org/torvalds/c/a44338975cf8,yes,
