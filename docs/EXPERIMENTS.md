@@ -23,4 +23,21 @@ Code problems were fixed between those runs, so they also changed more than one 
   LLM is scored more gently, because it does not have to stay silent on the fixed board. It gets one file only, which
   is part of what is compared.
 - **Cost:** `plain` needs 15 requests per run. `learn` needs up to 50 per run, 10 for each `teach` case.
-- **Result:** not run yet.
+- **Result (25 December 2026, code `df9b318`): the prediction was wrong.** The plain LLM found as many cases as
+  SiliconScout in 2 of 3 runs.
+
+  | Run | Plain LLM | SiliconScout | Swaps, plain LLM | Swaps, SiliconScout |
+  |---|---|---|---|---|
+  | a1 | 5 of 15 | 8 of 15 | 4 of 5 | 5 of 5 |
+  | a2 | 5 of 15 | 5 of 15 | 4 of 5 | 4 of 5 |
+  | a3 | 5 of 15 | 5 of 15 | 4 of 5 | 5 of 5 |
+
+- **What we saw:**
+  - The plain LLM was steady: the same five cases in every run. In case02 it named the healthy USB PHY next to the
+    broken one, each time.
+  - SiliconScout varied. In 3 of its 15 learning tasks it wrote no rule, and the a2 rule from case07 was unfinished.
+  - Its two hits on case13 are weak. Both rules contain the regulator name from `teach` case12, and the board in case13
+    uses the same name. That is remembering a name, not learning a cause.
+  - Neither found the wrong rail, a missing supply, or a wrong voltage other than case13.
+- **What it does not show:** that the two are equally good. 3 runs and 15 cases are too few for that.
+- **Requests:** 177 answered, and 2 that failed with an overload error and were repeated.

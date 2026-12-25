@@ -14,7 +14,7 @@ ontology, golden dataset, evaluation in CI, pytest).
 2. (Built with three tools: ontology query, past fixes, run a rule. No bindings search yet, see README.) MCP server with small typed tools: query the ontology (SPARQL), search bindings, compare similar boards, run a rule,
    read past fixes. Handle errors and timeouts clearly.
 3. (Built. Two complete Gemini runs on case01 are in the README. Scout found 17 places, then only 4.) LangGraph Scout and Investigator agents that use those tools.
-4. (Built. Validator, hand-written rule and two case01 rules are scored. Still to run with Gemini: `learn` and `plain`.)
+4. (Built and run. SiliconScout did not clearly beat the plain LLM: 8, 5, 5 against 5, 5, 5 of 15. See docs/EXPERIMENTS.md.)
    Evaluation: the validator alone, a plain LLM, and SiliconScout on the golden set, run in CI. Report failures by
    cause: agent, tool or data.
 5. (Two runs so far, with different rules, see README. Needs more runs.) The key test: give the agent only case01 and see whether it writes the swap rule itself.

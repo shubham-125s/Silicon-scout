@@ -2,8 +2,9 @@
 
 Finds hardware description mistakes in Linux device tree files for Qualcomm chips, and learns a rule from each fix.
 
-**Status: day 1 of 3.** The golden set, one hand-written rule, the ontology, the MCP server and the two agents exist.
-In the first complete run with a real LLM, Scout learned the swap rule from case01 alone. A second run gave a much narrower rule. See "Agents" for both.
+**Status: day 1 of 3.** The golden set, one hand-written rule, the ontology, the MCP server, the two agents and the
+evaluation exist. In three runs, SiliconScout found 8, 5 and 5 of 15 known mistakes, and a plain LLM found 5 each time.
+So it did not clearly beat the plain LLM. See "Evaluation".
 
 ## What exists
 
@@ -132,12 +133,18 @@ flags the part of the board that the maintainer fixed. A rule must also stop fla
 |---|---|---|---|
 | Validator (required supplies only) | 0 of 5 | 0 of 10 | 0 of 15 |
 | Hand-written swap rule | 5 of 5 | 0 of 10 | 5 of 15 |
-| SiliconScout, run 1 (learned from case01 only) | 5 of 5 | 0 of 10 | 5 of 15 |
-| SiliconScout, run 2 (learned from case01 only) | 2 of 5 | 0 of 10 | 2 of 15 |
+| Plain LLM, 3 runs | 4, 4, 4 of 5 | 1, 1, 1 of 10 | 5, 5, 5 of 15 |
+| SiliconScout, 3 runs | 5, 4, 5 of 5 | 3, 1, 0 of 10 | 8, 5, 5 of 15 |
+
+Both LLM systems used `gemini-3.5-flash-lite` and the same five past fixes. **SiliconScout did not clearly beat the plain
+LLM.** We predicted that it would, and wrote down before the run that a tie in 2 of 3 runs would prove us wrong. That
+is what happened. Details are in `docs/EXPERIMENTS.md`.
+
+Two earlier rules, learned from case01 only, found 5 and 2 of 15.
 
 `evaluation/results.md` has each case and the cause of each miss: agent, tool, data, or not learned yet.
 
-- **Not measured yet:** the plain LLM, and rules learned from the other four `teach` cases.
+- 3 runs and 15 cases are few, and five of the cases are the same kind of swap.
 - The validator is this project's own check for missing required supplies, not the kernel's `dtbs_check`. It does find
   `teach` case17, which came from a real `dtbs_check` error. No `test` case breaks a "required" rule.
 - Cases 15 and 19 need a document that is not in Linux. In case18 a second file now has the same fix, so the mistake
@@ -146,8 +153,6 @@ flags the part of the board that the maintainer fixed. A rule must also stop fla
   Linux of 24 December 2026. The other one is `eliza-evk.dtsi:443`, listed above as a candidate.
 - No person has checked the golden cases yet.
 - The `test` answers were seen while the scoring was built. See `docs/DECISIONS.md`, decision 5.
-
-The next experiment is planned in `docs/EXPERIMENTS.md`.
 
 CI scores the saved answers again on every push and fails if the numbers cannot be reproduced. It needs no key.
 
