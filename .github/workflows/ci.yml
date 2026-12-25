@@ -10,6 +10,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install rdflib pyyaml pytest ruff
+      - run: pip install rdflib pyyaml "mcp>=2" pytest ruff
       - run: ruff check .
       - run: pytest -q

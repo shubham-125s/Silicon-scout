@@ -2,7 +2,7 @@
 
 Finds hardware description mistakes in Linux device tree files for Qualcomm chips, and learns a rule from each fix.
 
-**Status: day 1 of 3.** The golden set, one hand-written rule and the ontology exist. The MCP server and agents are not built yet.
+**Status: day 1 of 3.** The golden set, one hand-written rule, the ontology and the MCP server exist. The agents are not built yet.
 
 ## What exists
 
@@ -12,6 +12,7 @@ Finds hardware description mistakes in Linux device tree files for Qualcomm chip
 - `siliconscout/dts.py`: reads a whole board (includes, overrides, deletes) and keeps the file and line of every value.
 - `siliconscout/bindings.py`: reads the hardware rule files and works out which supplies a block needs on each chip.
 - `siliconscout/ontology.py` and `schema.ttl`: put both into one OWL/RDF graph.
+- `siliconscout/server.py`: MCP server that gives an agent three tools.
 
 ## First result
 
@@ -53,13 +54,27 @@ Limits:
 - The USB QMP PHY rule file does not state a voltage, so the 0.88 V / 1.2 V rule cannot be looked up. It has to be learned.
 - The 39 overlay files (`.dtso`) are not read. Two Chrome OS keyboard files are outside the partial checkout.
 
+## MCP tools
+
+| Tool | What it does |
+|---|---|
+| `query_ontology` | Runs a SPARQL SELECT on the graph. At most 100 rows. Its description holds the vocabulary and an example that compares similar boards. |
+| `past_fixes` | Returns the `teach` cases only. |
+| `run_rule` | Runs a rule, which is a SPARQL SELECT that returns `?source`. Reports each suspicious place once. |
+
+- The agent writes the queries, so `FROM` (can open local files) and `SERVICE` (calls other computers) are refused.
+- A query is stopped after 30 seconds. A graph that contains `test` boards is refused.
+- The first query loads the graph, which took 18 seconds. The swap rule then took 0.7 seconds and found 17 places.
+- There is no search over the binding texts yet. Supply names, required flags and descriptions are in the graph.
+
 ## Run it
 
 ```sh
-pip install rdflib pyyaml pytest ruff
+pip install rdflib pyyaml "mcp>=2" pytest ruff
 pytest -q
 python -m siliconscout.swap_rule path/to/linux/arch/arm64/boot/dts/qcom
 python -m siliconscout.ontology path/to/linux build/ontology.ttl   # about 3 minutes, Linux is only read
+python -m siliconscout.server   # MCP server over stdio, needs build/ontology.ttl
 ```
 
 ## Get the Linux files (Qualcomm boards and hardware rules only)
