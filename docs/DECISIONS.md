@@ -35,3 +35,12 @@ While building step 4, Claude printed all 20 golden cases, including the answers
 old files fit into today's Linux. This breaks the rule to use only `teach` cases while building. The scored rules were
 written before that, and the agents never got the answers. The scoring code and the plain LLM's prompt were written
 after it. From now on, changes to the prompts could be influenced by it, so they need new cases to be tested fairly.
+
+## 6. How to recognise a rule that depends on a name (25 December 2026)
+
+- **Options:** (a) search the rule for known regulator and board names, (b) read the parsed query, and allow fixed text
+  only for supply names, chip names, `compatible` texts and what the bindings say.
+- **Choice:** b.
+- **Reason:** with (a), a part of a name such as `l3j` slips through. With (b), anything unknown is refused.
+- **The price:** some general rules are refused too, such as a2 for case01, which looks for "qmp" in a label. Numbers are
+  not checked, so a voltage that only one board has can still slip through.

@@ -97,4 +97,20 @@ plain LLM, and none for Scout, because it scores the rules from part A. With 10 
 
 **Needed first:** Linux history, in a new folder. `D:\linux` has only one commit and stays unchanged.
 
-**Result:** not run yet.
+### Baseline, measured before the new runs (25 December 2026, no LLM)
+
+`python -m siliconscout.evaluate rules ../linux` on the 15 saved rules of experiment 1:
+
+| Verdict | Count |
+|---|---|
+| usable | 3 (case01 twice, case07 once) |
+| depends on a name | 7 |
+| no rule | 3 |
+| does not find its own fix | 2 |
+
+The plan said at most 4. The fourth, a2 for case17, looked fine when read, but finds nothing: it uses
+`ss:namePattern` where the graph uses `ss:name`. The prediction for part A stays as it was: at least 7 of 15.
+
+The refusal is built. Scout's prompts and the tool description did not change. Only the error text is new.
+
+**Result of parts A and B:** not run yet.

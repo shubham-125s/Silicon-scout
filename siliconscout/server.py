@@ -12,7 +12,8 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from rdflib import RDF, BNode, Graph, Variable
+from rdflib import RDF, BNode, Graph, Literal, URIRef, Variable
+from rdflib.paths import SequencePath
 from rdflib.plugins.sparql import CUSTOM_EVALS, prepareQuery
 from rdflib.plugins.sparql.evaluate import evalBGP
 
@@ -83,6 +84,73 @@ def connected_order(ctx, part):
 CUSTOM_EVALS["connected_order"] = connected_order
 
 
+def depends_on_a_name(sparql: str) -> bool:
+    """Whether a rule compares something with fixed text that is not a general fact.
+
+    General facts are supply names, chip names, `compatible` texts and what the bindings say. Any other fixed text, such
+    as a board name, a label, a path or a file, only fits the board that the rule was learned from.
+    shortcut: a general fact that is not linked to anything is refused too, and numbers are not checked.
+    """
+    triples, comparisons, given = [], [], []
+
+    def collect(part) -> None:
+        if isinstance(part, dict):  # rdflib's parts of a query are dicts with a name
+            kind = getattr(part, "name", "")
+            if "triples" in part:
+                terms = [term for item in part["triples"] for term in item]
+                triples.extend(zip(terms[::3], terms[1::3], terms[2::3], strict=True))
+            if kind in ("RelationalExpression", "Builtin_CONTAINS", "Builtin_REGEX", "Builtin_STRSTARTS",
+                        "Builtin_STRENDS"):
+                comparisons.append(_terms(part))
+            if kind in ("Extend", "Bind"):
+                given.append((part["var"], _terms(part["expr"])))
+            if kind == "InlineData":
+                comparisons.append(_terms(part))
+            if kind == "values":
+                comparisons.extend([*row, *row.values()] for row in part["res"])
+            part = part.values()
+        elif not isinstance(part, list | tuple):
+            return
+        for inner in part:
+            collect(inner)
+
+    collect(prepareQuery(sparql, initNs={"ss": SS}).algebra)
+    steps = [(s, [str(step).removeprefix(str(SS)) for step in (p.args if isinstance(p, SequencePath) else [p])], o)
+             for s, p, o in triples]
+    general_things = {o for _, path, o in steps if path[-1] in ("hasSupply", "usesChip", "hasRule")}
+    general_things |= {s for s, path, _ in steps if path[0] in ("fedBy", "required", "namePattern", "description")}
+    general_things |= {s for s, path, o in steps
+                       if path == [str(RDF.type)] and o in (SS.Supply, SS.Chip, SS.SupplyRule)}
+    general = set()
+    for s, path, o in steps:
+        if path[-1] in ("compatible", "description", "namePattern") or path[-1] == "name" and (
+                path[-2] in ("hasSupply", "usesChip", "hasRule") if len(path) > 1 else s in general_things):
+            general.add(o)
+        elif _is_text(o):
+            return True
+        if any(isinstance(term, URIRef) and term not in SS for term in (s, o)):
+            return True  # the address of one board or part
+    for variable, terms in given:
+        names = {term for term in terms if isinstance(term, Variable)}
+        if names and names <= general:
+            general.add(variable)
+        elif not names:
+            comparisons.append([variable, *terms])
+    return any(any(map(_is_text, terms)) and not {t for t in terms if isinstance(t, Variable)} <= general
+               for terms in comparisons)
+
+
+def _terms(part) -> list:
+    """All variables and fixed values inside a part of a query."""
+    if isinstance(part, dict):
+        part = list(part.values())
+    return [term for inner in part for term in _terms(inner)] if isinstance(part, list | tuple | set) else [part]
+
+
+def _is_text(term) -> bool:
+    return isinstance(term, Literal) and isinstance(term.toPython(), str)
+
+
 def select(sparql: str, must_return: str = "", graph: Graph | None = None):
     """Check the query, then return its rows one by one."""
     if graph is None:
@@ -137,6 +205,9 @@ def run_rule(sparql: str) -> dict[str, Any]:
     findings: dict[str, dict] = {}
     for row in select(sparql, must_return="source"):
         findings.setdefault(row.get("source"), row)
+    if depends_on_a_name(sparql):
+        raise ToolError("Rule refused: it depends on a name, label, path or file, so it only fits boards that use the same "
+                        "one. Describe the cause instead, with supply names, chip names, compatible texts or voltages.")
     return {"places": len(findings), "findings": [findings[source] for source in sorted(findings, key=str)][:MAX_ROWS]}
 
 

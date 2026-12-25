@@ -121,3 +121,17 @@ def test_every_saved_run_says_when_and_with_what_it_was_made(tmp_path):
     row = evaluate.read_runs(saved)[0]
     assert row["system"] == "plain LLM" and row["settings"] == {"max_steps": 10}
     assert row["date"].startswith("20") and len(row["commit"].split("-")[0]) >= 7
+
+
+def test_a_saved_rule_is_usable_only_if_it_finds_its_own_case_without_a_name(linux, golden):
+    text = (golden / "cases.jsonl").read_text().replace('"case01", "role": "teach", "file": "two.dts"',
+                                                        '"case01", "role": "teach", "file": "one.dts"')
+    (golden / "cases.jsonl").write_text(text)
+    (golden / "files" / "case01" / "before_one.dts").write_text(BROKEN)
+    general = MISSING.replace('ss:label "usb_phy"', "ss:ofType/ss:hasRule/ss:required true")
+    every = "SELECT ?source WHERE { ?b a ss:Block ; ss:source ?source }"
+    rules = {"1": general, "2": MISSING, "3": "", "4": every, "5": "SELECT nonsense"}
+    runs = [{"system": "siliconscout", "run": run, "case": "case01", "rule": rule} for run, rule in rules.items()]
+    verdicts = {row["run"]: row["verdict"] for row in evaluate.check_rules(linux, golden, runs)}
+    assert verdicts == {"1": "usable", "2": "depends on a name", "3": "no rule", "4": "does not find the fix",
+                        "5": "cannot run"}

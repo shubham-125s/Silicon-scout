@@ -1,6 +1,7 @@
 """Score the validator, the hand-written rule, a plain LLM and SiliconScout on the golden `test` cases.
 
     python -m siliconscout.evaluate score ../linux      # no LLM: scores the saved answers, writes evaluation/results.md
+    python -m siliconscout.evaluate rules ../linux      # no LLM: which learned rules are usable
     python -m siliconscout.evaluate learn 1             # Scout writes one rule per teach case, saved as run 1
     python -m siliconscout.evaluate plain 1             # the plain LLM reads each test board, saved as run 1
 
@@ -76,7 +77,7 @@ def read_cases(golden: Path, role: str) -> list[dict]:
     return [row for row in rows if row["role"] == role]
 
 
-def rebuild(linux: Path, golden: Path) -> list[Case]:
+def rebuild(linux: Path, golden: Path, role: str = "test") -> list[Case]:
     """Read each test board twice: with its file from before the fix and from after it. Linux itself is not touched."""
     cases = []
     texts = load(linux / DTS)
@@ -86,7 +87,7 @@ def rebuild(linux: Path, golden: Path) -> list[Case]:
         for old, new in RENAMED.items():
             if (folder / new).exists():
                 (folder / old).write_text(f'#include "{new}"\n')
-        for row in read_cases(golden, "test"):
+        for row in read_cases(golden, role):
             name = next(n for n in sorted(texts) if n.endswith(".dts") and row["file"] in included(texts, n))
             boards = []
             for version in ("before", "after"):
@@ -112,28 +113,56 @@ def score(linux: Path, golden: Path, runs: list[dict]) -> list[dict]:
     table = [{"system": system, "run": run, "model": answers[0].get("model", ""), "cases": {}}
              for (system, run), answers in systems.items()]
     for case in cases:
-        flagged = {}  # (row number, answer number) -> parts flagged before and after the fix, or None if it failed
-        for version, board in (("before", case.before), ("after", case.after)):
-            extra = Graph()
-            _add_board(extra, case.board, board, bindings, Counter())
-            new = set(extra) - set(graph)
-            for fact in new:
-                graph.add(fact)
-            for i, answers in enumerate(systems.values()):
-                for j, answer in enumerate(answers):
-                    if "rule" in answer:
-                        flagged[i, j, version] = _run(answer["rule"], case.board, board, graph)
-            for fact in new:
-                graph.remove(fact)
+        rules = [(i, answer["rule"]) for i, answers in enumerate(systems.values()) for answer in answers if "rule" in answer]
+        flagged = _flag(case, [rule for _, rule in rules], graph, bindings)
         for i, ((system, _), answers) in enumerate(systems.items()):
             if system == "plain LLM":
                 result = _score_plain(case, answers)
             else:
-                pairs = [(flagged[i, j, "before"], flagged[i, j, "after"]) for j in range(len(answers))]
+                pairs = [pair for (system_number, _), pair in zip(rules, flagged, strict=True) if system_number == i]
                 learned = {taught.get(answer.get("case")) for answer in answers}
                 result = _score_rules(case, pairs, system != "siliconscout" or case.mistake in learned)
             table[i]["cases"][case.id] = {"mistake": case.mistake, **result}
     return table
+
+
+def check_rules(linux: Path, golden: Path, runs: list[dict]) -> list[dict]:
+    """Whether each saved rule finds the `teach` case that it was learned from, without depending on a name."""
+    cases = {case.id: case for case in rebuild(linux, golden, "teach")}
+    # The teach boards are left out as well, because each one is added in its old and in its fixed version.
+    hidden = files_of_test_cases(golden / "cases.jsonl") | {row["file"] for row in read_cases(golden, "teach")}
+    graph, _ = build(linux, hidden)
+    bindings = Bindings(linux / BINDINGS)
+    table = []
+    for run in (run for run in runs if run["system"] == "siliconscout"):
+        case, rule = cases[run["case"]], run["rule"]
+        if not rule:
+            verdict = "no rule"
+        else:
+            [(before, after)] = _flag(case, [rule], graph, bindings)
+            if before is None or after is None:
+                verdict = "cannot run"
+            elif server.depends_on_a_name(rule):
+                verdict = "depends on a name"
+            else:
+                verdict = "usable" if case.truth & (before - after) else "does not find the fix"
+        table.append({"run": run["run"], "case": case.id, "verdict": verdict})
+    return table
+
+
+def _flag(case: Case, rules: list[str], graph: Graph, bindings: Bindings) -> list[tuple]:
+    """For each rule, the parts of the board that it flags before and after the fix. None if it could not run."""
+    versions = []
+    for board in (case.before, case.after):
+        extra = Graph()
+        _add_board(extra, case.board, board, bindings, Counter())
+        new = set(extra) - set(graph)
+        for fact in new:
+            graph.add(fact)
+        versions.append([_run(rule, case.board, board, graph) for rule in rules])
+        for fact in new:
+            graph.remove(fact)
+    return list(zip(*versions, strict=True))
 
 
 def _run(rule: str, name: str, board: Board, graph: Graph) -> set[str] | None:
@@ -250,6 +279,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Score every system on the golden test cases.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("score", help="uses no LLM").add_argument("linux", type=Path)
+    commands.add_parser("rules", help="uses no LLM").add_argument("linux", type=Path)
     for name in ("learn", "plain"):
         commands.add_parser(name, help="uses Gemini requests").add_argument("run", help="a name for this run, such as 1")
     args = parser.parse_args()
@@ -258,6 +288,10 @@ def main() -> None:
         RESULTS.parent.mkdir(exist_ok=True)
         RESULTS.write_text(report(score(args.linux, golden, read_runs(RUNS))), encoding="utf-8", newline="\n")
         print(RESULTS.read_text(encoding="utf-8"))
+        return
+    if args.command == "rules":
+        for row in check_rules(args.linux, golden, read_runs(RUNS)):
+            print(row["run"], row["case"], row["verdict"], sep="\t")
         return
     model, model_name = agents.gemini()
     if args.command == "learn":

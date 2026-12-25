@@ -166,6 +166,7 @@ python -m siliconscout.ontology path/to/linux build/ontology.ttl   # about 3 min
 python -m siliconscout.server   # MCP server over stdio, needs build/ontology.ttl
 python -m siliconscout.agents case01 --limit 3   # needs GEMINI_API_KEY=... in .env, starts the MCP server itself
 python -m siliconscout.evaluate score ../linux   # about 3 minutes, no LLM
+python -m siliconscout.evaluate rules ../linux   # no LLM: which learned rules are usable
 python -m siliconscout.evaluate learn 1   # Scout on each teach case, uses Gemini
 python -m siliconscout.evaluate plain 1   # the plain LLM on each test case, uses Gemini
 ```

@@ -106,3 +106,47 @@ def test_a_query_that_names_two_supplies_does_not_try_every_pair(graph_file, mon
         ?block ss:hasSupply ?a, ?b . ?a ss:name "phy" . ?b ss:name "pll" }""")
     assert not failed, result
     assert result["rows"] == [{"n": 1500}]
+
+
+WIRED = "?b ss:hasSupply ?s ; ss:onBoard ?board ; ss:ofType ?type . ?s ss:fedBy ?r ; ss:source ?source . "
+
+
+@pytest.mark.parametrize("part", [
+    '?b ss:label "usb_phy"',
+    '?b ss:label ?l FILTER(CONTAINS(?l, "usb"))',
+    '?r ss:name ?n FILTER(REGEX(LCASE(?n), "l3"))',
+    '?r ss:name ?n BIND(LCASE(?n) AS ?m) FILTER(?m IN ("l3", "l4"))',
+    '?s ss:fedBy/ss:name "vreg_l3"',
+    '?board ss:name "one"',
+    '?b ss:path ?p FILTER(?p = "/soc@0/phy@100")',
+    'FILTER(CONTAINS(?source, "one.dts"))',
+    'FILTER(CONTAINS(STR(?board), "one"))',
+    'FILTER NOT EXISTS { ?r ss:label "vreg_l3" }',
+    'VALUES ?l { "vreg_l3" } ?r ss:label ?l',
+    'BIND("vreg_l3" AS ?l) ?r ss:label ?l',
+    '?s ss:fedBy [ ss:name "vreg_l3" ]',
+    '<http://example.org/one> ss:hasSupply ?s',
+])
+def test_a_rule_that_depends_on_a_name_is_refused(graph_file, part):
+    failed, message = call("run_rule", sparql=f"SELECT ?source WHERE {{ {WIRED} {part} }}")
+    assert failed and "cause" in str(message)
+
+
+@pytest.mark.parametrize("part", [
+    '?s ss:name "vdda-phy"',
+    '?s ss:name ?n FILTER(?n IN ("vdda-phy", "vdda-pll"))',
+    '?b ss:hasSupply/ss:name "vdda-phy"',
+    '?board ss:usesChip ?c . ?c ss:name "qcom,chip"',
+    '?type ss:compatible ?k FILTER(CONTAINS(?k, "usb"))',
+    '?type ss:hasRule ?rule . ?rule ss:name "vdda-phy" ; ss:required true',
+    '?r ss:minimum/ss:microvolts ?v FILTER(?v < 1000000)',
+    '?board ss:name ?one . ?b ss:label ?l FILTER(?one != ?l)',
+])
+def test_a_rule_about_the_cause_is_allowed(graph_file, part):
+    failed, result = call("run_rule", sparql=f"SELECT ?source WHERE {{ {WIRED} {part} }}")
+    assert not failed, result
+
+
+def test_names_are_still_allowed_when_asking_a_question(graph_file):
+    failed, _ = call("query_ontology", sparql='SELECT ?b WHERE { ?b ss:label "usb_phy" }')
+    assert not failed
