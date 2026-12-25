@@ -1,0 +1,45 @@
+# The vocabulary: which kinds of things exist and how they connect. The facts are added by ontology.py.
+@prefix ss:   <http://siliconscout.local/ontology#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<http://siliconscout.local/ontology> a owl:Ontology ;
+    rdfs:comment "Power supply facts of Qualcomm boards, read from the Linux device tree files and bindings." .
+
+# --- Kinds of things ---
+ss:Board      a owl:Class ; rdfs:comment "One product or development board: one .dts file with everything it includes." .
+ss:Chip       a owl:Class ; rdfs:comment "The Qualcomm system-on-chip on a board." .
+ss:Block      a owl:Class ; rdfs:comment "A hardware block that takes power, such as a USB PHY or a power chip." .
+ss:Regulator  a owl:Class ; rdfs:comment "A source of power. It can also be a Block, because it takes power itself." .
+ss:Supply     a owl:Class ; rdfs:comment "One power input of a block, as wired on one board." .
+ss:Voltage    a owl:Class ; rdfs:comment "A voltage limit written in a board or chip file." .
+ss:BlockType  a owl:Class ; rdfs:comment "Blocks with the same compatible list, so the same rules." .
+ss:SupplyRule a owl:Class ; rdfs:comment "What the bindings say about one power input of a block type." .
+
+# --- Connections between things ---
+ss:usesChip  a owl:ObjectProperty ; rdfs:domain ss:Board ; rdfs:range ss:Chip .
+ss:onBoard   a owl:ObjectProperty ; rdfs:range ss:Board .
+ss:ofType    a owl:ObjectProperty ; rdfs:domain ss:Block ; rdfs:range ss:BlockType .
+ss:hasSupply a owl:ObjectProperty ; rdfs:domain ss:Block ; rdfs:range ss:Supply .
+ss:fedBy     a owl:ObjectProperty ; rdfs:domain ss:Supply ; rdfs:range ss:Regulator .
+ss:partOf    a owl:ObjectProperty ; rdfs:domain ss:Regulator ; rdfs:range ss:Block ;
+    rdfs:comment "The power chip that contains the regulator." .
+ss:minimum   a owl:ObjectProperty ; rdfs:domain ss:Regulator ; rdfs:range ss:Voltage .
+ss:maximum   a owl:ObjectProperty ; rdfs:domain ss:Regulator ; rdfs:range ss:Voltage .
+ss:hasRule   a owl:ObjectProperty ; rdfs:domain ss:BlockType ; rdfs:range ss:SupplyRule .
+
+# --- Plain values ---
+ss:source     a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:comment "Where the fact is written: path in the Linux tree, with :line for board and chip files." .
+ss:name       a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Supplies are named without -supply." .
+ss:namePattern a owl:DatatypeProperty ; rdfs:domain ss:SupplyRule ; rdfs:range xsd:string ;
+    rdfs:comment "Used instead of name when one rule covers several supplies." .
+ss:label      a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Device tree label, such as vreg_l3f_0p88." .
+ss:path       a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Place in the board's device tree." .
+ss:enabled    a owl:DatatypeProperty ; rdfs:range xsd:boolean ; rdfs:comment "False if it or a parent is disabled." .
+ss:compatible a owl:DatatypeProperty ; rdfs:domain ss:BlockType ; rdfs:range xsd:string .
+ss:required   a owl:DatatypeProperty ; rdfs:domain ss:SupplyRule ; rdfs:range xsd:boolean .
+ss:description a owl:DatatypeProperty ; rdfs:domain ss:SupplyRule ; rdfs:range xsd:string .
+ss:microvolts a owl:DatatypeProperty ; rdfs:range xsd:integer ;
+    rdfs:comment "On a Voltage: the limit. On a SupplyRule: a voltage its description mentions." .

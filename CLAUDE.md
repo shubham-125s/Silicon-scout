@@ -9,7 +9,7 @@ It is a resume project for Qualcomm's Associate Agentic Application Developer ro
 ontology, golden dataset, evaluation in CI, pytest).
 
 ## Next steps, in order
-1. Ontology (rdflib, OWL/RDF): chip, block, supply, regulator, voltage. Generate it from the `.dtsi` files and from
+1. (Built, see README.) Ontology (rdflib, OWL/RDF): chip, block, supply, regulator, voltage. Generate it from the `.dtsi` files and from
    `Documentation/devicetree/bindings`. Every fact keeps its source file.
 2. MCP server with small typed tools: query the ontology (SPARQL), search bindings, compare similar boards, run a rule,
    read past fixes. Handle errors and timeouts clearly.
@@ -19,6 +19,7 @@ ontology, golden dataset, evaluation in CI, pytest).
 5. The key test: give the agent only case01 and see whether it writes the swap rule itself.
 
 ## Rules
+- Agents use the default ontology only. `--all-boards` contains the fixes of `test` cases.
 - Python only. No web frontend.
 - Free tools only: Gemini free tier, local storage, GitHub Actions.
 - Never show the agent the `after` file, `added` lines, commit, subject or `maintainer_reason` of a `test` case.
