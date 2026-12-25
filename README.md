@@ -29,8 +29,8 @@ same five past fixes:
   confirmed bugs.
 
 **Limits:** 15 cases and 3 runs are few, five of the cases are the same kind of swap, and the owner has checked
-only those five of the 15 so far. The five cases to learn from were also checked by the owner, one of them as weak
-(`golden/review.csv`). case06 has two broken blocks but counts as found when a system names only one, so its score is
+only 10 of the 15 so far, two of them as weak. The five cases to learn from were also checked by the owner, one of them
+as weak (`golden/review.csv`). case06 has two broken blocks but counts as found when a system names only one, so its score is
 generous. The answers were also seen while the scoring was built (`docs/DECISIONS.md`, decision 5).
 
 All plans, predictions and failed runs are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). Each case is in
