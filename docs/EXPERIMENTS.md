@@ -41,3 +41,60 @@ Code problems were fixed between those runs, so they also changed more than one 
   - Neither found the wrong rail, a missing supply, or a wrong voltage other than case13.
 - **What it does not show:** that the two are equally good. 3 runs and 15 cases are too few for that.
 - **Requests:** 177 answered, and 2 that failed with an overload error and were repeated.
+
+## 2. Does refusing name-only rules make Scout learn causes?
+
+Planned on 25 December 2026. Nothing is built or run yet.
+
+- **Question:** If `run_rule` refuses rules that depend on a name, does Scout write more usable rules, and do they find
+  more mistakes on boards that nobody has looked at?
+- **Why:** Experiment 1 made 15 rules (5 `teach` cases, 3 runs). Reading them gives this count:
+
+  | Rule | Count |
+  |---|---|
+  | Depends on a name, label or path | 7 |
+  | No rule at all | 3 |
+  | Unfinished | 1 |
+  | None of these problems | 4 |
+
+- **The one change:** `run_rule` refuses a rule that compares the name, label, path or file of a board, block or regulator
+  with fixed text. The error tells Scout to describe the cause instead. Supply names, chip names, `compatible` texts and
+  voltages stay allowed. Prompts, model and the limit of 10 replies stay the same.
+- **Not changed here:** Scout sometimes submits no rule. That is a second change, so it gets its own experiment 3.
+
+### Part A: usable rules, on the `teach` cases only
+
+- **Measure:** a rule is usable if it depends on no name, flags the `teach` board from before the fix, and stops flagging
+  the fixed part afterwards.
+- **Baseline:** the 15 saved rules of experiment 1, scored the same way first. It is at most 4 of 15, and needs no LLM.
+- **Expected:** at least 7 of 15 usable. The gain should come from case01, case07 and case17. Case10 and case12 need a
+  document that is not in Linux, so the honest outcome there may be no rule.
+- **What would prove us wrong:** 6 or fewer of 15 are usable. Then refusing names mostly turns bad rules into no rules.
+
+### Part B: new `test` cases
+
+- **Why new ones:** the answers of the 15 old `test` cases were seen while the scoring was built. They can only be
+  reported as a side result.
+- **Cases:** at least 10 supply fixes that are not in the golden set and not from the same patch series, all merged
+  before the Linux version we use. A script picks them by fixed conditions, written down before it runs. Claude does not
+  open them. The owner checks them, and does not change Scout after seeing them.
+- **Order:** build and commit the change, finish part A, freeze the code, then collect the cases.
+- **Systems:** validator, hand-written rule, plain LLM (3 runs), old Scout (saved rules a1 to a3), new Scout (3 runs).
+- **Expected:** new Scout finds more than old Scout, summed over 3 runs, but only by a little. Name rules rarely work on
+  other boards, so removing them loses little and gains little.
+- **What would prove us wrong:** the sum is the same or lower. Then the rules are cleaner but not more useful.
+- **Also reported:** new Scout against the plain LLM, and how many other parts each system flags.
+
+### Limits known before the run
+
+- 15 rules and about 10 cases are few. A small difference can be chance.
+- The new Scout runs on another day than the old one, and Google may have changed the model in between.
+- The refusal can be avoided, for example by using a voltage that only one board has. Such rules are counted by hand.
+- If fewer than 10 new cases exist, part B is reported as too small and gives no verdict.
+
+**Cost:** part A up to 150 Gemini requests (3 runs, 5 cases, 10 replies). Part B needs 3 requests per new case for the
+plain LLM, and none for Scout, because it scores the rules from part A. With 10 cases that is up to 180, plus retries.
+
+**Needed first:** Linux history, in a new folder. `D:\linux` has only one commit and stays unchanged.
+
+**Result:** not run yet.
