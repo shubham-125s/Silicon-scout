@@ -99,6 +99,15 @@ def test_an_agent_that_never_finishes_is_stopped(graph_file, monkeypatch):
     assert len(model.prompts) == 2 + 3
 
 
+def test_the_command_lets_an_agent_use_all_its_steps_and_shows_them(graph_file, capsys):
+    model = ScriptedModel(responses=[*[use("run_rule", sparql=RULE) for _ in range(agents.MAX_STEPS - 1)],
+                                     AIMessage("done"), verdict(ONE)], offered=[], prompts=[])
+    asyncio.run(agents.hunt(model, server.mcp, "case01", limit=1))
+    shown = capsys.readouterr()
+    assert '"likely_mistake"' in shown.out
+    assert shown.err.count("run_rule") == agents.MAX_STEPS - 1
+
+
 def test_the_key_is_read_from_the_env_file(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("KEPT", "old")

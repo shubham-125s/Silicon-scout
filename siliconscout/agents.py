@@ -14,6 +14,7 @@ import json
 import operator
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
@@ -79,7 +80,11 @@ def build_agent(model, tools: list, answer: type[BaseModel] | None = None):
     bound = model.bind_tools([*tools, answer] if answer else tools)
 
     async def think(state: MessagesState) -> dict:
-        return {"messages": [await bound.ainvoke(state["messages"])]}
+        start = time.monotonic()
+        reply = await bound.ainvoke(state["messages"])
+        did = [(call["name"], call["args"]) for call in reply.tool_calls] or reply.text
+        print(f"[model took {time.monotonic() - start:.0f} s] {did}", file=sys.stderr, flush=True)
+        return {"messages": [reply]}
 
     def next_step(state: MessagesState) -> str:
         calls = state["messages"][-1].tool_calls
@@ -174,16 +179,11 @@ def read_env(path: Path) -> None:
             os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
 
 
-async def hunt(case_id: str, limit: int) -> None:
-    from langchain_google_genai import ChatGoogleGenerativeAI  # slow to import, and the tests do not need it
-
-    model = ChatGoogleGenerativeAI(model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
-                                   rate_limiter=InMemoryRateLimiter(requests_per_second=5 / 60))
-    server = StdioServerParameters(command=sys.executable, args=["-m", "siliconscout.server"], cwd=ROOT)
+async def hunt(model, server, case_id: str, limit: int) -> None:
     async with Client(server) as client:
         graph = await build_graph(model, client)
         # Print each result as it arrives, so a used-up quota does not lose the earlier ones.
-        async for update in graph.astream({"case_id": case_id, "limit": limit}, {"recursion_limit": limit + 5}):
+        async for update in graph.astream({"case_id": case_id, "limit": limit}):
             for node, result in update.items():
                 if node != "load_case":
                     print(json.dumps({node: result}, indent=2), flush=True)
@@ -197,7 +197,12 @@ def main() -> None:
     read_env(ROOT / ".env")
     if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
         sys.exit("No GEMINI_API_KEY. Put GEMINI_API_KEY=... in .env (free key: https://aistudio.google.com/apikey)")
-    asyncio.run(hunt(args.case, args.limit))
+    from langchain_google_genai import ChatGoogleGenerativeAI  # slow to import, and the tests do not need it
+
+    model = ChatGoogleGenerativeAI(model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+                                   rate_limiter=InMemoryRateLimiter(requests_per_second=5 / 60))
+    server = StdioServerParameters(command=sys.executable, args=["-m", "siliconscout.server"], cwd=ROOT)
+    asyncio.run(hunt(model, server, args.case, args.limit))
 
 
 if __name__ == "__main__":
