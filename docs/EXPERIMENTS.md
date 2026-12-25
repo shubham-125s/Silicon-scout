@@ -194,3 +194,30 @@ may be files that it missed or that came later.
 
 **Limits known before:** most similar boards were corrected by one patch series, so they are not independent evidence. No
 hardware or schematic is checked. "Likely mistake" is still a candidate until a maintainer confirms it.
+
+### Result (25 December 2026, plan committed as `ac13c80`)
+
+**The prediction held: all 17 are likely mistakes. The validator flags none of them.** They are still candidates, because
+no maintainer has confirmed them.
+
+| Type of USB block | Flagged places | Lower voltage on `vdda-phy` elsewhere |
+|---|---|---|
+| `sm8550-qmp-usb3-dp-phy` | 4: `qcs8550-ayaneo-pocket-ds`, `qcs8550-ayntec-common`, `qcs8550-imdt-sbc`, `qcs8550-rb5gen2` | 7 |
+| `x1e80100-qmp-usb3-dp-phy` | 8: `x1e80100-honor-magicbook-art-14` (3), `x1p42100-lenovo-ideapad-slim5x` (3), `x1p42100-microsoft-sp12in` (2) | 47 |
+| `x1e80100-qmp-usb3-uni-phy` | 4: `x1e80100-honor-magicbook-art-14` (2), `x1p42100-lenovo-ideapad-slim5x` (2) | 31 |
+| `sa8775p-qmp-usb3-uni-phy` | 1: `lemans-evk`, `usb_1_qmpphy` | 3 |
+
+- **Second clue:** every one of these boards has other QMP blocks (PCIe or UFS) with the lower voltage on `vdda-phy`. For
+  every place, another file gives the same block the same two regulators the other way round.
+- **`eliza-evk.dtsi:443`,** counted apart, is a likely mistake too. Its evidence is thinner: one other board has this type.
+- **The maintainer's own words:** the cover letter of the August 2026 series says that `vdda-phy` is the lower voltage for
+  every kind of QMP PHY. It was read after the places were judged. It does not name these boards.
+- **How serious:** the same letter says that these blocks happen to work with swapped supplies, because both supplies get
+  switched on anyway. So these are wrong descriptions, not proof of broken hardware.
+- **Not fixed yet:** on 25 December 2026 all 18 were unchanged in Linus's tree, linux-next and the Qualcomm tree. A search
+  of the kernel mailing list by file name found no later fix. The search can miss one.
+- **Scout's own rules:** 6 of its 8 saved rules for case01 (runs 1, a1, a3, b1, b2 and b3) flag all 17 on current Linux.
+  Runs 2 and a2 flag 4 and 9. Rules b1 and b3 also flag 10 other places, which were not judged. This was not in the plan.
+- **Found on the way:** `sc8280xp-microsoft-blackrock.dts` has the same order on two PCIe blocks (lines 639 and 684). They
+  are outside the 17 and were not judged. Rule a3 flags them.
+- **What it does not show:** that the agent beats a short hand-written rule. Both find the same 17. The plain LLM was not run.

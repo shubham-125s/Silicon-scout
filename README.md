@@ -25,8 +25,9 @@ same five past fixes:
 - **A likely reason:** 7 of its 15 rules depended on a name, such as one regulator's label, and 3 were missing. After such
   rules were refused, 7 of 15 new rules were usable on the cases they came from (checked by hand), against 3 before.
   Whether that finds more mistakes on new boards is not measured yet.
-- **It can find real candidates:** on Linux of 24 December 2026 the swap rule flags 17 places in 8 files. They are not
-  confirmed bugs.
+- **It can find real candidates:** on Linux of 24 December 2026 the swap rule flags 17 places in 8 files. All 17 pass
+  a check that was fixed in advance (experiment 3), and 6 of Scout's 8 own swap rules flag them too. No maintainer has
+  confirmed them yet.
 
 **Limits:** 15 cases and 3 runs are few, and five of the cases are the same kind of swap. The owner approved all 20
 cases from a summary of the Linux files, not from tests on real hardware, and noted five as weak: four of the 15 and
@@ -173,7 +174,8 @@ It was run on all Qualcomm board files as they were just before maintainers fixe
 
 - It flagged all 109 swapped USB PHY nodes that the maintainers' series corrected (in the 63 fixed files present at that point).
 - It flagged no USB node that the series left unchanged.
-- On Linux of 24 December 2026 it still flags 17 nodes in 8 files. These are candidates, not confirmed bugs.
+- On Linux of 24 December 2026 it still flags 17 nodes in 8 files. Similar boards support all 17, but they are candidates
+  until a maintainer confirms them. See experiment 3 in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 
 It was written by hand after reading the fix, and scored on the same patch series, so this only shows that repeats exist.
 
