@@ -113,4 +113,30 @@ The plan said at most 4. The fourth, a2 for case17, looked fine when read, but f
 
 The refusal is built. Scout's prompts and the tool description did not change. Only the error text is new.
 
-**Result of parts A and B:** not run yet.
+### Result of part A (25 December 2026, runs b1 to b3, code `dc25fe3`)
+
+**The prediction held, but only just once the rules are checked by hand.**
+
+| Verdict | Before (a1 to a3) | After (b1 to b3) |
+|---|---|---|
+| usable by the script | 3 of 15 | 9 of 15 |
+| **usable after the hand check** | **3 of 15** | **7 of 15** |
+| depends on a name | 7 | 0 |
+| no rule | 3 | 1 |
+| does not find its own fix | 2 | 5 |
+
+- **Hand check:** the b2 and b3 rules for case12 flag every regulator with a minimum of 1.2 V, which is 562 places. They
+  avoid the refusal with a number, as the plan warned, and say nothing about a mistake.
+- **By case, after the hand check:** case01 3 of 3 (before 2), case07 3 of 3 (before 1), case17 1 of 3 (before 0),
+  case10 and case12 0 of 3 (before 0). The last two need a document that is not in Linux, as expected.
+- **Part of the gain is the definition:** the a2 rule for case01 finds its fix, but counts as not usable because it looks
+  for "qmp" in a label. Counting it, the change is from 4 to 7.
+- **A gap in the check:** b1 for case17 and b3 for case10 exclude the `teach` board by its address in a FILTER, and were not
+  refused. Neither is usable, so the counts do not change.
+- **What it does not show:** that Scout finds more mistakes. 15 rules are few, and the difference can be chance.
+- **Side result on the old 15 `test` cases:** 7, 9 and 9 found, against 8, 5 and 5 before. Do not quote the 9s: they
+  include case13 and case15, which only the "every 1.2 V regulator" rules hit. Without the case12 rules it is 7, 7 and
+  7: all five swaps and both incomplete supplies. The answers of these cases were seen, so this is not a fair test.
+- **Requests:** 132 answered, 1 repeated after an overload error.
+
+**Result of part B:** not run yet.

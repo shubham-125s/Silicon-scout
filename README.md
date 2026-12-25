@@ -142,6 +142,10 @@ is what happened. Details are in `docs/EXPERIMENTS.md`.
 
 Two earlier rules, learned from case01 only, found 5 and 2 of 15.
 
+Scout may no longer write rules that depend on a name (experiment 2, part A). On the `teach` cases, 7 of 15 rules are now
+usable after a hand check, against 3 of 15 before. Whether that finds more mistakes on new boards is not measured yet.
+Runs b1 to b3 in `evaluation/results.md` include two rules that flag every 1.2 V regulator, so their totals look too good.
+
 `evaluation/results.md` has each case and the cause of each miss: agent, tool, data, or not learned yet.
 
 - 3 runs and 15 cases are few, and five of the cases are the same kind of swap.
