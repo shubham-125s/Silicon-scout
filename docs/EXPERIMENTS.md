@@ -168,3 +168,29 @@ The refusal is built. Scout's prompts and the tool description did not change. O
 - **Requests:** 132 answered, 1 repeated after an overload error.
 
 **Result of part B:** not run yet.
+
+## 3. Are the places that the swap rule flags in current Linux real mistakes?
+
+Planned on 25 December 2026, before any of the places was looked at one by one. No LLM and no Gemini requests.
+
+**Question:** of the 17 places that the hand-written swap rule flags on Linux of 24 December 2026, how many look like real
+mistakes? `eliza-evk.dtsi:443`, which the rule missed, is checked in the same way but counted apart.
+
+**How each place is judged,** fixed before looking:
+
+- **Likely mistake:** boards that use the same type of USB block (same `compatible`) have the lower voltage on `vdda-phy`,
+  and there is a second clue on the same board or chip: another QMP block with the lower voltage on `vdda-phy`, or another
+  board of the same chip that gives the same two regulators the other way round.
+- **Likely false alarm:** most other boards with the same type of block have the same order as the flagged place, or the
+  voltage that the rule used is wrong.
+- **Unclear:** anything else, including a type of block that no other board uses.
+
+**Expected:** at least 9 of the 17 are likely mistakes. The August 2026 series fixed the same mistake 109 times, so these
+may be files that it missed or that came later.
+
+**What would prove us wrong:** 8 or fewer likely mistakes.
+
+**Baseline:** the validator, on the same places. The plain LLM is not run, because that needs Gemini requests.
+
+**Limits known before:** most similar boards were corrected by one patch series, so they are not independent evidence. No
+hardware or schematic is checked. "Likely mistake" is still a candidate until a maintainer confirms it.
