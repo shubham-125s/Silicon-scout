@@ -94,3 +94,15 @@ def test_a_graph_that_contains_test_boards_is_refused(graph_file, tmp_path, monk
     monkeypatch.setattr(server, "GOLDEN", cases)
     failed, message = call("query_ontology", sparql=SUPPLIES)
     assert failed and "test case" in message
+
+
+def test_a_query_that_names_two_supplies_does_not_try_every_pair(graph_file, monkeypatch):
+    """The shape Scout wrote on its first real run. In written order it is quick, in rdflib's order it is not."""
+    facts = "".join(f'<urn:b{n}> ss:hasSupply <urn:a{n}>, <urn:l{n}> . <urn:a{n}> ss:name "phy" . <urn:l{n}> ss:name "pll" .\n'
+                    for n in range(1500))
+    graph_file.write_text(f"@prefix ss: <{server.SS}> .\n{facts}")
+    monkeypatch.setattr(server, "TIMEOUT", 3)
+    failed, result = call("query_ontology", sparql="""SELECT (COUNT(*) AS ?n) WHERE {
+        ?block ss:hasSupply ?a, ?b . ?a ss:name "phy" . ?b ss:name "pll" }""")
+    assert not failed, result
+    assert result["rows"] == [{"n": 1500}]

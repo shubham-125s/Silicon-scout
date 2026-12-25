@@ -12,8 +12,9 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from rdflib import Graph
-from rdflib.plugins.sparql import prepareQuery
+from rdflib import RDF, BNode, Graph, Variable
+from rdflib.plugins.sparql import CUSTOM_EVALS, prepareQuery
+from rdflib.plugins.sparql.evaluate import evalBGP
 
 from siliconscout.ontology import GOLDEN, SS, files_of_test_cases
 
@@ -55,6 +56,31 @@ def load() -> Graph:
     if any(str(s).rpartition("/")[2].partition(":")[0] in hidden for s in graph.objects(None, SS.source)):
         raise ToolError(f"{GRAPH} contains test case boards. Build it again without --all-boards.")
     return graph
+
+
+def connected_order(ctx, part):
+    """Match the patterns of a query so that each one shares a variable with those before it.
+
+    rdflib starts with every pattern that has a fixed value. With two fixed names it then tries every pair of them.
+    """
+    if part.name != "BGP":  # a plain list of patterns
+        raise NotImplementedError  # tells rdflib to handle this part itself
+
+    def unknown(triple) -> set:
+        return {term for term in triple if isinstance(term, Variable | BNode) and ctx[term] is None}
+
+    waiting = [(unknown(triple), triple) for triple in part.triples]
+    ordered, known = [], set()
+    while waiting:
+        costs = [(bool(known and names and not names & known), len(names - known), triple[1] == RDF.type)
+                 for names, triple in waiting]
+        names, triple = waiting.pop(costs.index(min(costs)))
+        ordered.append(triple)
+        known |= names
+    return evalBGP(ctx, ordered)
+
+
+CUSTOM_EVALS["connected_order"] = connected_order
 
 
 def select(sparql: str, must_return: str = ""):
