@@ -30,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 from siliconscout.ontology import BINDINGS, DTS
 
 ROOT = Path(__file__).parent.parent
+SERVER = StdioServerParameters(command=sys.executable, args=["-m", "siliconscout.server"], cwd=ROOT)
 MAX_STEPS = 10  # model calls per agent run; the free tier allows few calls a day
 
 # These prompts must not hint at any particular mistake: the agent has to learn it from the case.
@@ -217,20 +218,24 @@ async def hunt(model, server, case_id: str, limit: int, saved: Path) -> None:
         await saver.adelete_thread(case_id)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Learn a rule from one past fix and look for the mistake elsewhere.")
-    parser.add_argument("case", choices=["case01", "case07", "case10", "case12", "case17"], help="a teach case")
-    parser.add_argument("--limit", type=int, default=3, help="how many findings to investigate (default 3)")
-    args = parser.parse_args()
+def gemini():
+    """The model and its name. Reads the key from .env."""
     read_env(ROOT / ".env")
     if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
         sys.exit("No GEMINI_API_KEY. Put GEMINI_API_KEY=... in .env (free key: https://aistudio.google.com/apikey)")
     from langchain_google_genai import ChatGoogleGenerativeAI  # slow to import, and the tests do not need it
 
-    model = ChatGoogleGenerativeAI(model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
-                                   rate_limiter=InMemoryRateLimiter(requests_per_second=5 / 60))
-    server = StdioServerParameters(command=sys.executable, args=["-m", "siliconscout.server"], cwd=ROOT)
-    asyncio.run(hunt(model, server, args.case, args.limit, saved=ROOT / "build" / "runs.sqlite"))
+    name = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    return ChatGoogleGenerativeAI(model=name, rate_limiter=InMemoryRateLimiter(requests_per_second=5 / 60)), name
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Learn a rule from one past fix and look for the mistake elsewhere.")
+    parser.add_argument("case", choices=["case01", "case07", "case10", "case12", "case17"], help="a teach case")
+    parser.add_argument("--limit", type=int, default=3, help="how many findings to investigate (default 3)")
+    args = parser.parse_args()
+    model, _ = gemini()
+    asyncio.run(hunt(model, SERVER, args.case, args.limit, saved=ROOT / "build" / "runs.sqlite"))
 
 
 if __name__ == "__main__":

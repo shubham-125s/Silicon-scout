@@ -83,10 +83,11 @@ def connected_order(ctx, part):
 CUSTOM_EVALS["connected_order"] = connected_order
 
 
-def select(sparql: str, must_return: str = ""):
+def select(sparql: str, must_return: str = "", graph: Graph | None = None):
     """Check the query, then return its rows one by one."""
-    with loading:
-        graph = load()
+    if graph is None:
+        with loading:
+            graph = load()
     try:
         query = prepareQuery(sparql, initNs=dict(graph.namespaces()))
     except Exception as error:  # rdflib raises many kinds

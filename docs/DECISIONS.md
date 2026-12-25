@@ -1,0 +1,37 @@
+# Design decisions
+
+This file starts with step 4. Earlier choices are explained in the README.
+
+## 1. How to show a system the mistake (25 December 2026)
+
+- **Options:** (a) use the Linux version from before each fix, (b) put the old file into one fixed Linux version.
+- **Choice:** b.
+- **Reason:** one download and one graph for all cases, so CI can repeat it. The price: case18 cannot be rebuilt, because
+  a second file now has the same fix, and two files that were renamed in Linux need a small table.
+
+## 2. What counts as found
+
+- **Options:** (a) the exact line, (b) the part of the board that the fix changed.
+- **Choice:** b, and a rule must also stop flagging that part after the fix.
+- **Reason:** a missing supply has no line to point at. Without the second condition, a rule that flags everything would
+  score 15 of 15.
+
+## 3. Where the LLM runs
+
+- **Options:** (a) call Gemini in CI, (b) save the answers in the repo and only score them in CI.
+- **Choice:** b.
+- **Reason:** no key in CI, no daily limit, and the same numbers every time. CI fails if they cannot be reproduced.
+
+## 4. The validator baseline
+
+- **Options:** (a) the kernel's `dtbs_check`, (b) our own query for required supplies that are missing.
+- **Choice:** b.
+- **Reason:** it uses the graph we already have. It checks much less than `dtbs_check`, so its 0 of 15 says nothing
+  about `dtbs_check`.
+
+## 5. Test answers were seen while building
+
+While building step 4, Claude printed all 20 golden cases, including the answers of the `test` cases, to see how the
+old files fit into today's Linux. This breaks the rule to use only `teach` cases while building. The scored rules were
+written before that, and the agents never got the answers. The scoring code and the plain LLM's prompt were written
+after it. From now on, changes to the prompts could be influenced by it, so they need new cases to be tested fairly.

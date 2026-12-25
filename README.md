@@ -14,6 +14,7 @@ In the first complete run with a real LLM, Scout learned the swap rule from case
 - `siliconscout/bindings.py`: reads the hardware rule files and works out which supplies a block needs on each chip.
 - `siliconscout/ontology.py` and `schema.ttl`: put both into one OWL/RDF graph.
 - `siliconscout/server.py`: MCP server that gives an agent three tools.
+- `siliconscout/evaluate.py`: scores every system on the 15 `test` cases. Results: `evaluation/results.md`.
 - `siliconscout/agents.py`: the Scout and Investigator agents, built with LangGraph.
 
 ## First result
@@ -122,6 +123,34 @@ What the runs do not show:
 Gemini's free tier has a small daily limit, and Google may use what is sent to it to improve its products. The agents
 only send public Linux data. `GEMINI_MODEL` in `.env` changes the model (default `gemini-3.8-flash`).
 
+## Evaluation
+
+Each `test` board is rebuilt with its file from before the fix, on Linux of 24 December 2026. A system scores if it
+flags the part of the board that the maintainer fixed. A rule must also stop flagging that part after the fix.
+
+| System | Swapped supplies | Other mistakes | All |
+|---|---|---|---|
+| Validator (required supplies only) | 0 of 5 | 0 of 10 | 0 of 15 |
+| Hand-written swap rule | 5 of 5 | 0 of 10 | 5 of 15 |
+| SiliconScout, run 1 (learned from case01 only) | 5 of 5 | 0 of 10 | 5 of 15 |
+| SiliconScout, run 2 (learned from case01 only) | 2 of 5 | 0 of 10 | 2 of 15 |
+
+`evaluation/results.md` has each case and the cause of each miss: agent, tool, data, or not learned yet.
+
+- **Not measured yet:** the plain LLM, and rules learned from the other four `teach` cases.
+- The validator is this project's own check for missing required supplies, not the kernel's `dtbs_check`. It does find
+  `teach` case17, which came from a real `dtbs_check` error. No `test` case breaks a "required" rule.
+- Cases 15 and 19 need a document that is not in Linux. In case18 a second file now has the same fix, so the mistake
+  cannot be rebuilt. These three count as data failures.
+- The hand-written rule also flagged 11 parts that the scored fix did not change. 10 of them are no longer swapped in
+  Linux of 24 December 2026. The other one is `eliza-evk.dtsi:443`, listed above as a candidate.
+- No person has checked the golden cases yet.
+- The `test` answers were seen while the scoring was built. See `docs/DECISIONS.md`, decision 5.
+
+The next experiment is planned in `docs/EXPERIMENTS.md`.
+
+CI scores the saved answers again on every push and fails if the numbers cannot be reproduced. It needs no key.
+
 ## Run it
 
 ```sh
@@ -131,6 +160,9 @@ python -m siliconscout.swap_rule path/to/linux/arch/arm64/boot/dts/qcom
 python -m siliconscout.ontology path/to/linux build/ontology.ttl   # about 3 minutes, Linux is only read
 python -m siliconscout.server   # MCP server over stdio, needs build/ontology.ttl
 python -m siliconscout.agents case01 --limit 3   # needs GEMINI_API_KEY=... in .env, starts the MCP server itself
+python -m siliconscout.evaluate score ../linux   # about 3 minutes, no LLM
+python -m siliconscout.evaluate learn 1   # Scout on each teach case, uses Gemini
+python -m siliconscout.evaluate plain 1   # the plain LLM on each test case, uses Gemini
 ```
 
 ## Get the Linux files (Qualcomm boards and hardware rules only)

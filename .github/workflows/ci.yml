@@ -13,3 +13,24 @@ jobs:
       - run: pip install rdflib pyyaml "mcp>=2" langgraph langgraph-checkpoint-sqlite pytest ruff
       - run: ruff check .
       - run: pytest -q
+  # Scores the saved answers again and fails if the numbers in the repo cannot be reproduced. Uses no LLM and no key.
+  evaluate:
+    runs-on: ubuntu-latest
+    env:
+      LINUX_COMMIT: a79543c10b2022bbe6bc557a4c2f945f3b959e9e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install rdflib pyyaml "mcp>=2" langgraph langgraph-checkpoint-sqlite
+      - name: Get the Linux files
+        run: |
+          git init -q ../linux
+          cd ../linux
+          git remote add origin https://github.com/torvalds/linux.git
+          git sparse-checkout set arch/arm64/boot/dts/qcom Documentation/devicetree/bindings
+          git fetch -q --depth 1 --filter=blob:none origin "$LINUX_COMMIT"
+          git checkout -q FETCH_HEAD
+      - run: python -m siliconscout.evaluate score ../linux
+      - run: git diff --exit-code evaluation/results.md
