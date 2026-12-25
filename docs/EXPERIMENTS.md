@@ -5,9 +5,37 @@ Each entry is written and committed before the experiment runs. The result is ad
 ## 0. Runs that were not planned here
 
 The five Gemini runs on case01 and the first scoring of 25 December 2026 ran before this file existed. No expected
-result was written down for them, so they are exploration, not tests of a prediction. The README has their results.
+result was written down for them, so they are exploration, not tests of a prediction.
 
 Code problems were fixed between those runs, so they also changed more than one thing at a time.
+
+All on case01, 25 December 2026:
+
+| Run | Model | Result |
+|---|---|---|
+| 1 | `gemini-3.8-flash` | Stopped after 3 replies by a step limit that was too low. Bug in this project, fixed. |
+| 2 | `gemini-3.8-flash` | Stopped after 5 replies, Gemini was overloaded (503). No rule yet. |
+| 3 | `gemini-3.8-flash` | Stopped after 9 replies at the free limit of 20 requests a day. No rule yet. Agents now know how many replies are left. |
+| 4 | `gemini-3.5-flash-lite` | Finished. Scout wrote a rule. Its places are the same 17 that the hand-written rule finds. |
+| 5 | `gemini-3.5-flash-lite` | Finished. The rule finds only 4 of the 17 places. The Investigator's verdict is backed by evidence. |
+
+**Scout is not reliable yet.** In run 4 its first rule matched 27 places, and it then limited the rule to USB QMP PHYs,
+which left the 17. In run 5 it required the exact label `usb_dp_qmpphy`, which most of the other boards do not use, so it
+missed 13 places. The prompts and the graph changed a little between the runs, so they are not a clean comparison.
+
+**The Investigator** had no evidence in run 4: 5 of its 6 queries returned nothing, because they asked for a regulator's
+name and the graph only had labels. Regulators now have names, and a verdict must cite another place. In run 5 it called
+`qcs8550-ayaneo-pocket-ds.dts:1730` a `likely_mistake` because `sm8550-hdk.dts:1704`, a board with the same chip, has the
+same two regulators the other way round. Both lines were checked and are correct. It also said that boards do this
+"consistently", which is wrong: of the 15 boards with this chip and block, 7 have the lower voltage on `vdda-phy` and 8
+have the higher one.
+
+What the runs do not show:
+
+- The maintainer's reason in case01 names both voltages, so Scout turned an explanation into a general rule. It did not
+  discover the voltages itself.
+- The 17 places are candidates, not confirmed bugs.
+- Two finished runs on one case are too few to say how often this works.
 
 ## 1. Does SiliconScout find more than a plain LLM?
 

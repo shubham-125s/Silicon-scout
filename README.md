@@ -1,35 +1,97 @@
 # SiliconScout
 
-Finds hardware description mistakes in Linux device tree files for Qualcomm chips, and learns a rule from each fix.
+An agent that looks for hardware description mistakes in Linux device tree files for Qualcomm chips. It learns a rule from
+a fix that a maintainer already made, and searches other boards for the same mistake.
 
-**Status: day 1 of 3.** The golden set, one hand-written rule, the ontology, the MCP server, the two agents and the
-evaluation exist. In three runs, SiliconScout found 8, 5 and 5 of 15 known mistakes, and a plain LLM found 5 each time.
-So it did not clearly beat the plain LLM. See "Evaluation".
+**Example:** a USB block needs about 0.88 V on one power input and 1.2 V on the other. On many boards the two were
+swapped. From one such fix, SiliconScout writes a rule that finds the same swap on other boards.
 
-## What exists
+**Built with:** Python, LangGraph (agents), MCP (tools), RDF/OWL and SPARQL (hardware facts), Gemini, pytest, GitHub Actions.
 
-- `golden/cases.jsonl`: 20 power supply mistakes, each from a real Linux commit, with the file before and after the fix.
-- `golden/review.csv`: the same cases as a checklist for human review. No case has been checked by a person yet.
-- `siliconscout/swap_rule.py`: the first rule, written from case01.
-- `siliconscout/dts.py`: reads a whole board (includes, overrides, deletes) and keeps the file and line of every value.
-- `siliconscout/bindings.py`: reads the hardware rule files and works out which supplies a block needs on each chip.
-- `siliconscout/ontology.py` and `schema.ttl`: put both into one OWL/RDF graph.
-- `siliconscout/server.py`: MCP server that gives an agent three tools.
-- `siliconscout/evaluate.py`: scores every system on the 15 `test` cases. Results: `evaluation/results.md`.
-- `siliconscout/agents.py`: the Scout and Investigator agents, built with LangGraph.
+## Results
 
-## First result
+15 known mistakes that the systems did not learn from. Each LLM system ran 3 times with `gemini-3.5-flash-lite` and the
+same five past fixes:
 
-The rule: a USB QMP PHY needs a lower voltage on `vdda-phy` than on `vdda-pll`.
+| System | Swapped supplies | Other mistakes | All |
+|---|---|---|---|
+| Validator (required supplies only) | 0 of 5 | 0 of 10 | 0 of 15 |
+| Hand-written swap rule | 5 of 5 | 0 of 10 | 5 of 15 |
+| Plain LLM, 3 runs | 4, 4, 4 of 5 | 1, 1, 1 of 10 | 5, 5, 5 of 15 |
+| SiliconScout, 3 runs | 5, 4, 5 of 5 | 3, 1, 0 of 10 | 8, 5, 5 of 15 |
 
-It was run on all Qualcomm board files as they were just before maintainers fixed this mistake in August 2026.
+- **SiliconScout did not clearly beat a plain LLM.** We predicted that it would, and wrote down before the run what would
+  prove us wrong. That is what happened.
+- **A likely reason:** 7 of its 15 rules depended on a name, such as one regulator's label, and 3 were missing. After such
+  rules were refused, 7 of 15 new rules were usable on the cases they came from (checked by hand), against 3 before.
+  Whether that finds more mistakes on new boards is not measured yet.
+- **It can find real candidates:** on Linux of 24 December 2026 the swap rule flags 17 places in 8 files. They are not
+  confirmed bugs.
 
-- It flagged all 109 swapped USB PHY nodes that the maintainers' series corrected (in the 63 fixed files present at that point).
-- It flagged no USB node that the series left unchanged.
-- On Linux of 24 December 2026 it still flags 17 nodes in 8 files. These are candidates, not confirmed bugs.
+**Limits:** 15 cases and 3 runs are few, five of the cases are the same kind of swap, and no person has checked the cases
+yet. The answers were also seen while the scoring was built (`docs/DECISIONS.md`, decision 5).
 
-Limits: this is one mistake type, the rule was written by hand after reading the fix, and it was scored on the same series.
-It shows that repeats exist and can be found. It does not yet show that an agent can learn the rule itself.
+All plans, predictions and failed runs are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). Each case is in
+[evaluation/results.md](evaluation/results.md). There, two rules in runs b2 and b3 flag every 1.2 V regulator, so those
+two totals look too good.
+
+## How it works
+
+```
+Linux files -> ontology -> MCP server -> Scout writes a rule -> findings -> Investigator checks each one
+```
+
+| File in `siliconscout/` | What it does |
+|---|---|
+| `dts.py` | Reads a whole board (includes, overrides, deletes) and keeps the file and line of every value. |
+| `bindings.py` | Reads the hardware rule files and works out which supplies a block needs on each chip. |
+| `ontology.py`, `schema.ttl` | Put both into one OWL/RDF graph. |
+| `server.py` | MCP server that gives an agent three tools. |
+| `agents.py` | The Scout and Investigator agents, built with LangGraph. |
+| `evaluate.py` | Scores every system on the 15 `test` cases. |
+| `swap_rule.py` | The first rule, written by hand from case01, as a baseline. |
+
+`golden/cases.jsonl` holds 20 power supply mistakes, each from a real Linux commit, with the file before and after the fix.
+Five are `teach` cases to learn from, 15 are `test` cases for scoring only.
+
+## Run it
+
+Needs Python 3.11 or newer. Everything except the last block works without an API key.
+
+```sh
+pip install -e . pytest ruff
+pytest -q
+```
+
+Get the Linux files (Qualcomm boards and hardware rules only), at the version that the results use:
+
+```sh
+git init ../linux
+git -C ../linux remote add origin https://github.com/torvalds/linux.git
+git -C ../linux sparse-checkout set arch/arm64/boot/dts/qcom Documentation/devicetree/bindings
+git -C ../linux fetch --depth 1 --filter=blob:none origin a79543c10b2022bbe6bc557a4c2f945f3b959e9e
+git -C ../linux checkout FETCH_HEAD
+```
+
+Reproduce the results. Each command takes a few minutes, and Linux is only read:
+
+```sh
+python -m siliconscout.swap_rule ../linux/arch/arm64/boot/dts/qcom
+python -m siliconscout.ontology ../linux build/ontology.ttl
+python -m siliconscout.evaluate score ../linux   # writes evaluation/results.md
+python -m siliconscout.evaluate rules ../linux   # which learned rules are usable
+```
+
+Run the agents. Put `GEMINI_API_KEY=...` and `GEMINI_MODEL=gemini-3.5-flash-lite` in a file named `.env`:
+
+```sh
+python -m siliconscout.agents case01 --limit 3   # starts the MCP server itself, needs build/ontology.ttl
+python -m siliconscout.evaluate learn 1          # Scout on each teach case
+python -m siliconscout.evaluate plain 1          # the plain LLM on each test case
+```
+
+Gemini's free tier has a daily limit, and Google may use what is sent to it to improve its products. The agents only send
+public Linux data. Without `GEMINI_MODEL` they use `gemini-3.8-flash`, which allowed 20 requests a day when we ran it.
 
 ## Ontology
 
@@ -46,7 +108,7 @@ Built from Linux of 24 December 2026:
 | Default (golden `test` boards left out) | 373 | 15,518 | 18,463 | 12,254 | 399,689 |
 | `--all-boards` | 393 | 16,546 | 19,798 | 13,024 | 424,868 |
 
-- Every supply and voltage was checked against the line it cites: 43,276 checked, 0 wrong.
+- Every supply and voltage in the default graph was checked against the line it cites: 40,597 checked, 0 wrong.
 - The swap rule, written as a query on all boards, finds the same 17 nodes as `swap_rule.py` and one more:
   `eliza-evk.dtsi:443`. The rule missed it because the voltages are in a file that only the `.dts` includes.
   It is a candidate, not a confirmed bug.
@@ -64,7 +126,7 @@ Limits:
 |---|---|
 | `query_ontology` | Runs a SPARQL SELECT on the graph. At most 100 rows. Its description holds the vocabulary and an example that compares similar boards. |
 | `past_fixes` | Returns the `teach` cases only. |
-| `run_rule` | Runs a rule, which is a SPARQL SELECT that returns `?source`. Reports each suspicious place once. |
+| `run_rule` | Runs a rule, which is a SPARQL SELECT that returns `?source`. Reports each suspicious place once. Refuses rules that depend on a name. |
 
 - The agent writes the queries, so `FROM` (can open local files) and `SERVICE` (calls other computers) are refused.
 - `rdflib` tries every pair when a query names two supplies. The server matches connected patterns first instead, which
@@ -75,124 +137,46 @@ Limits:
 
 ## Agents
 
-```
-load_case -> Scout -> Investigator (once per finding) -> end
-```
-
 - **Scout** gets one `teach` case, writes a rule as a SPARQL query, tests it with `run_rule` and improves it.
 - **Investigator** gets one finding, looks for evidence with `query_ontology`, and answers `likely_mistake`,
-  `not_a_mistake` or `unsure`.
+  `not_a_mistake` or `unsure`. It has finished only two real runs, and one of its two verdicts had evidence.
 
 Safeguards in code, not in the prompt:
 
 - The rule and findings are taken from the tool results, not from what the model says it found.
 - A verdict that cites nothing beyond the finding itself, or a place that no tool returned, becomes `unsure`.
-- Each agent run stops after 10 model calls, and the agent is told how many it has left. Only the first findings are investigated (3 by default).
+- Each agent run stops after 10 model calls, and the agent is told how many it has left. Only the first findings are
+  investigated (3 by default).
 - Progress is saved after each step in `build/runs.sqlite`. If a run stops, the same command continues it.
-- Scout sees only the chosen case. It has no `past_fixes` tool, so the case01 test stays fair.
+- Scout sees only the chosen case. It has no `past_fixes` tool, so it cannot look at the others.
 
-### Real runs
-
-All on case01, 25 December 2026:
-
-| Run | Model | Result |
-|---|---|---|
-| 1 | `gemini-3.8-flash` | Stopped after 3 replies by a step limit that was too low. Bug in this project, fixed. |
-| 2 | `gemini-3.8-flash` | Stopped after 5 replies, Gemini was overloaded (503). No rule yet. |
-| 3 | `gemini-3.8-flash` | Stopped after 9 replies at the free limit of 20 requests a day. No rule yet. Agents now know how many replies are left. |
-| 4 | `gemini-3.5-flash-lite` | Finished. Scout wrote a rule. Its places are the same 17 that the hand-written rule finds. |
-| 5 | `gemini-3.5-flash-lite` | Finished. The rule finds only 4 of the 17 places. The Investigator's verdict is backed by evidence. |
-
-**Scout is not reliable yet.** In run 4 its first rule matched 27 places, and it then limited the rule to USB QMP PHYs,
-which left the 17. In run 5 it required the exact label `usb_dp_qmpphy`, which most of the other boards do not use, so it
-missed 13 places. The prompts and the graph changed a little between the runs, so they are not a clean comparison.
-
-**The Investigator** had no evidence in run 4: 5 of its 6 queries returned nothing, because they asked for a regulator's
-name and the graph only had labels. Regulators now have names, and a verdict must cite another place. In run 5 it called
-`qcs8550-ayaneo-pocket-ds.dts:1730` a `likely_mistake` because `sm8550-hdk.dts:1704`, a board with the same chip, has the
-same two regulators the other way round. Both lines were checked and are correct. It also said that boards do this
-"consistently", which is wrong: of the 15 boards with this chip and block, 7 have the lower voltage on `vdda-phy` and 8
-have the higher one.
-
-What the runs do not show:
-
-- The maintainer's reason in case01 names both voltages, so Scout turned an explanation into a general rule. It did not
-  discover the voltages itself.
-- The 17 places are candidates, not confirmed bugs.
-- Two finished runs on one case are too few to say how often this works.
-
-Gemini's free tier has a small daily limit, and Google may use what is sent to it to improve its products. The agents
-only send public Linux data. `GEMINI_MODEL` in `.env` changes the model (default `gemini-3.8-flash`).
-
-## Evaluation
+## How the scoring works
 
 Each `test` board is rebuilt with its file from before the fix, on Linux of 24 December 2026. A system scores if it
 flags the part of the board that the maintainer fixed. A rule must also stop flagging that part after the fix.
+CI scores the saved answers again on every push and fails if the numbers cannot be reproduced. It needs no key.
 
-| System | Swapped supplies | Other mistakes | All |
-|---|---|---|---|
-| Validator (required supplies only) | 0 of 5 | 0 of 10 | 0 of 15 |
-| Hand-written swap rule | 5 of 5 | 0 of 10 | 5 of 15 |
-| Plain LLM, 3 runs | 4, 4, 4 of 5 | 1, 1, 1 of 10 | 5, 5, 5 of 15 |
-| SiliconScout, 3 runs | 5, 4, 5 of 5 | 3, 1, 0 of 10 | 8, 5, 5 of 15 |
-
-Both LLM systems used `gemini-3.5-flash-lite` and the same five past fixes. **SiliconScout did not clearly beat the plain
-LLM.** We predicted that it would, and wrote down before the run that a tie in 2 of 3 runs would prove us wrong. That
-is what happened. Details are in `docs/EXPERIMENTS.md`.
-
-Two earlier rules, learned from case01 only, found 5 and 2 of 15.
-
-Scout may no longer write rules that depend on a name (experiment 2, part A). On the `teach` cases, 7 of 15 rules are now
-usable after a hand check, against 3 of 15 before. Whether that finds more mistakes on new boards is not measured yet.
-Runs b1 to b3 in `evaluation/results.md` include two rules that flag every 1.2 V regulator, so their totals look too good.
-
-`evaluation/results.md` has each case and the cause of each miss: agent, tool, data, or not learned yet.
-
-- 3 runs and 15 cases are few, and five of the cases are the same kind of swap.
 - The validator is this project's own check for missing required supplies, not the kernel's `dtbs_check`. It does find
   `teach` case17, which came from a real `dtbs_check` error. No `test` case breaks a "required" rule.
 - Cases 15 and 19 need a document that is not in Linux. In case18 a second file now has the same fix, so the mistake
   cannot be rebuilt. These three count as data failures.
 - The hand-written rule also flagged 11 parts that the scored fix did not change. 10 of them are no longer swapped in
   Linux of 24 December 2026. The other one is `eliza-evk.dtsi:443`, listed above as a candidate.
-- No person has checked the golden cases yet.
-- The `test` answers were seen while the scoring was built. See `docs/DECISIONS.md`, decision 5.
 
-CI scores the saved answers again on every push and fails if the numbers cannot be reproduced. It needs no key.
+## The hand-written swap rule
 
-## Run it
+The rule: a USB QMP PHY needs a lower voltage on `vdda-phy` than on `vdda-pll`.
 
-```sh
-pip install rdflib pyyaml "mcp>=2" langgraph langgraph-checkpoint-sqlite langchain-google-genai pytest ruff
-pytest -q
-python -m siliconscout.swap_rule path/to/linux/arch/arm64/boot/dts/qcom
-python -m siliconscout.ontology path/to/linux build/ontology.ttl   # about 3 minutes, Linux is only read
-python -m siliconscout.server   # MCP server over stdio, needs build/ontology.ttl
-python -m siliconscout.agents case01 --limit 3   # needs GEMINI_API_KEY=... in .env, starts the MCP server itself
-python -m siliconscout.evaluate score ../linux   # about 3 minutes, no LLM
-python -m siliconscout.evaluate rules ../linux   # no LLM: which learned rules are usable
-python -m siliconscout.evaluate learn 1   # Scout on each teach case, uses Gemini
-python -m siliconscout.evaluate plain 1   # the plain LLM on each test case, uses Gemini
-```
+It was run on all Qualcomm board files as they were just before maintainers fixed this mistake in August 2026.
 
-## Get the Linux files (Qualcomm boards and hardware rules only)
+- It flagged all 109 swapped USB PHY nodes that the maintainers' series corrected (in the 63 fixed files present at that point).
+- It flagged no USB node that the series left unchanged.
+- On Linux of 24 December 2026 it still flags 17 nodes in 8 files. These are candidates, not confirmed bugs.
 
-```sh
-git clone --depth 1 --filter=blob:none --no-checkout https://github.com/torvalds/linux.git ../linux
-git -C ../linux sparse-checkout set arch/arm64/boot/dts/qcom Documentation/devicetree/bindings
-git -C ../linux checkout
-python -m siliconscout.swap_rule ../linux/arch/arm64/boot/dts/qcom
-```
+It was written by hand after reading the fix, and scored on the same patch series, so this only shows that repeats exist.
 
-`scripts/build_golden.py` needs commit history, so clone with `--shallow-since=2024-06-01` instead of `--depth 1` to rebuild the cases.
-
-## Plan
-
-| Day | Goal |
-|---|---|
-| 1 | Golden cases, first rule, human review of the cases |
-| 2 | Ontology from the hardware rule files, and the MCP server |
-| 3 | LangGraph Scout and Investigator agents, evaluation in CI, results |
+`scripts/build_golden.py` rebuilds the golden cases. It needs commit history, so clone Linux with
+`--shallow-since=2024-06-01` for that.
 
 ## Data licence
 
