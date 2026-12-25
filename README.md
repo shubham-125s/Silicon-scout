@@ -28,8 +28,8 @@ same five past fixes:
 - **It can find real candidates:** on Linux of 24 December 2026 the swap rule flags 17 places in 8 files. They are not
   confirmed bugs.
 
-**Limits:** 15 cases and 3 runs are few, five of the cases are the same kind of swap, and no person has checked the cases
-yet. The answers were also seen while the scoring was built (`docs/DECISIONS.md`, decision 5).
+**Limits:** 15 cases and 3 runs are few, five of the cases are the same kind of swap, and no person has checked these 15
+cases yet. The five cases to learn from were checked by the owner (`golden/review.csv`), one of them as weak. The answers were also seen while the scoring was built (`docs/DECISIONS.md`, decision 5).
 
 All plans, predictions and failed runs are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). Each case is in
 [evaluation/results.md](evaluation/results.md). There, two rules in runs b2 and b3 flag every 1.2 V regulator, so those
