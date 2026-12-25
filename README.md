@@ -180,6 +180,6 @@ It was written by hand after reading the fix, and scored on the same patch serie
 `scripts/build_golden.py` rebuilds the golden cases. It needs commit history, so clone Linux with
 `--shallow-since=2024-06-01` for that.
 
-## Data licence
+## Licence
 
-Files in `golden/files` come from the Linux kernel and keep the licence stated at the top of each file.
+The code is under the [MIT licence](LICENSE). It does not cover the Linux files: files in `golden/files` come from the Linux kernel and keep the licence stated at the top of each file.

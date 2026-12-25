@@ -104,8 +104,8 @@ Planned on 25 December 2026. Nothing is built or run yet.
 - **Why new ones:** the answers of the 15 old `test` cases were seen while the scoring was built. They can only be
   reported as a side result.
 - **Cases:** at least 10 supply fixes that are not in the golden set and not from the same patch series, all merged
-  before the Linux version we use. A script picks them by fixed conditions, written down before it runs. Claude does not
-  open them. The owner checks them, and does not change Scout after seeing them.
+  before the Linux version we use. A script picks them by fixed conditions, written down before it runs. They are not
+  opened while building. The owner checks them, and does not change Scout after seeing them.
 - **Order:** build and commit the change, finish part A, freeze the code, then collect the cases.
 - **Systems:** validator, hand-written rule, plain LLM (3 runs), old Scout (saved rules a1 to a3), new Scout (3 runs).
 - **Expected:** new Scout finds more than old Scout, summed over 3 runs, but only by a little. Name rules rarely work on

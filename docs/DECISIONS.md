@@ -31,7 +31,7 @@ This file starts with step 4. Earlier choices are explained in the README.
 
 ## 5. Test answers were seen while building
 
-While building step 4, Claude printed all 20 golden cases, including the answers of the `test` cases, to see how the
+While building step 4, all 20 golden cases were printed, including the answers of the `test` cases, to see how the
 old files fit into today's Linux. This breaks the rule to use only `teach` cases while building. The scored rules were
 written before that, and the agents never got the answers. The scoring code and the plain LLM's prompt were written
 after it. From now on, changes to the prompts could be influenced by it, so they need new cases to be tested fairly.
