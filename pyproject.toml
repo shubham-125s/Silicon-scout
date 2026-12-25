@@ -1,0 +1,20 @@
+[project]
+name = "siliconscout"
+version = "0.1.0"
+description = "Finds hardware description mistakes in Linux files for Qualcomm chips and learns from each fix"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

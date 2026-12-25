@@ -1,0 +1,57 @@
+﻿id,role,file,mistake (check),evidence needed (check),old lines,correct lines,maintainer's reason,kernel commit,OK? (yes/no),your notes
+case01,teach,qcs8550-aim300.dtsi,swapped_supplies,ontology,"vdda-phy-supply = <&vreg_l3e_1p2>;
+vdda-pll-supply = <&vreg_l3f_0p88>;","vdda-phy-supply = <&vreg_l3f_0p88>;
+vdda-pll-supply = <&vreg_l3e_1p2>;","The QMP PHY expects the vdda-phy supply to be around 0.88V and the vdda-pll supply to be 1.2V. But these two supplies are swapped for the USB QMP PHY on this board, feeding 1.2V to vdda-phy and 0.88V to vdda-pll. Fix it by swapping the two supplies back.",https://git.kernel.org/torvalds/c/c0ea3b633988,,
+case02,test,talos-evk-som.dtsi,swapped_supplies,ontology,"vdda-phy-supply = <&vreg_l11a>;
+vdda-pll-supply = <&vreg_l5a>;","vdda-phy-supply = <&vreg_l5a>;
+vdda-pll-supply = <&vreg_l11a>;","The QMP PHY expects the vdda-phy supply to be around 0.88V and the vdda-pll supply to be 1.2V. But these two supplies are swapped for the USB QMP PHY on this board, feeding 1.2V to vdda-phy and 0.9V to vdda-pll. Fix it by swapping the two supplies back.",https://git.kernel.org/torvalds/c/b426fedcef8c,,
+case03,test,sar2130p-qar2130p.dts,swapped_supplies,ontology,"vdda-phy-supply = <&vreg_l3a_1p2>;
+vdda-pll-supply = <&vreg_l1a_0p91>;","vdda-phy-supply = <&vreg_l1a_0p91>;
+vdda-pll-supply = <&vreg_l3a_1p2>;","The QMP PHY expects the vdda-phy supply to be around 0.88V and the vdda-pll supply to be 1.2V. But these two supplies are swapped for the USB QMP PHY on this board, feeding 1.2V to vdda-phy and 0.9V to vdda-pll. Fix it by swapping the two supplies back.",https://git.kernel.org/torvalds/c/9d883d21fc12,,
+case04,test,sm7225-fairphone-fp4.dts,swapped_supplies,ontology,"vdda-phy-supply = <&vreg_l22a>;
+vdda-pll-supply = <&vreg_l16a>;","vdda-phy-supply = <&vreg_l16a>;
+vdda-pll-supply = <&vreg_l22a>;","The QMP PHY expects the vdda-phy supply to be around 0.88V and the vdda-pll supply to be 1.2V. But these two supplies are swapped for the USB QMP PHY on this board, feeding 1.2V to vdda-phy and 0.9V to vdda-pll. Fix it by swapping the two supplies back.",https://git.kernel.org/torvalds/c/a3b3a060b696,,
+case05,test,eliza-mtp.dts,swapped_supplies,ontology,"vdda-phy-supply = <&vreg_l3g>;
+vdda-pll-supply = <&vreg_l7k>;","vdda-phy-supply = <&vreg_l7k>;
+vdda-pll-supply = <&vreg_l3g>;","The QMP PHY expects the vdda-phy supply to be the lower voltage (~0.8V) and the vdda-pll supply to be the higher voltage (~1.2V), as used by the UFS QMP PHY on this SoC. But these two supplies are swapped for the USB QMP PHY on this board, feeding 1.15V to vdda-phy and 0.72V to vdda-pll. Fix it by swapping the two supplies back.",https://git.kernel.org/torvalds/c/6b1195eeb204,,
+case06,test,sa8155p-adp.dts,swapped_supplies,ontology,"vdda-phy-supply = <&vreg_l8c_1p2>;
+vdda-pll-supply = <&vreg_l5a_0p88>;
+vdda-phy-supply = <&vreg_l8c_1p2>;
+vdda-pll-supply = <&vdda_usb_ss_dp_core_1>;","vdda-phy-supply = <&vreg_l5a_0p88>;
+vdda-pll-supply = <&vreg_l8c_1p2>;
+vdda-phy-supply = <&vdda_usb_ss_dp_core_1>;
+vdda-pll-supply = <&vreg_l8c_1p2>;","The QMP PHY expects the vdda-phy supply to be around 0.88V and the vdda-pll supply to be 1.2V. But these two supplies are swapped for the USB and UFS QMP PHYs on this board, feeding 1.2V to vdda-phy and 0.9V to vdda-pll. Fix it by swapping the two supplies back.",https://git.kernel.org/torvalds/c/3b50c16faa84,,
+case07,teach,monaco-evk.dts,incomplete_supplies,binding,phy-supply = <&vreg_l4a>;,"vdda-0p9-supply = <&vreg_l4a>;
+vdda-1p2-supply = <&vreg_l5a>;","The SerDes PHY node was configured with 'phy-supply = <&vreg_l4a>', which only described one of the two supplies the hardware requires. While vreg_l4a is the correct 0.9V rail, the 1.2V rail (vreg_l5a) was missing entirely. Replace phy-supply with the two named properties vdda-0p9-supply (vreg_l4a) and vdda-1p2-supply (vreg_l5a).",https://git.kernel.org/torvalds/c/de7bc562fc36,,
+case08,test,qcs8300-ride.dts,incomplete_supplies,binding,phy-supply = <&vreg_l5a>;,"vdda-0p9-supply = <&vreg_l4a>;
+vdda-1p2-supply = <&vreg_l5a>;","The SerDes PHY node was configured with 'phy-supply = <&vreg_l5a>', which only covered the 1.2V rail. The 0.9V rail (vreg_l4a) was missing entirely. Replace phy-supply with the two named properties vdda-0p9-supply (vreg_l4a) and vdda-1p2-supply (vreg_l5a).",https://git.kernel.org/torvalds/c/e55080f068f3,,
+case09,test,lemans-ride-common.dtsi,incomplete_supplies,binding,"phy-supply = <&vreg_l5a>;
+phy-supply = <&vreg_l5a>;","vdda-0p9-supply = <&vreg_l4a>;
+vdda-1p2-supply = <&vreg_l1c>;
+vdda-0p9-supply = <&vreg_l4a>;
+vdda-1p2-supply = <&vreg_l1c>;","Both SerDes PHY nodes were configured with 'phy-supply = <&vreg_l5a>', which was incorrect on two counts: vreg_l5a is not a supply the PHY requires, and only one rail was described where the hardware needs two. The PHY requires vdda-0p9 (vreg_l4a) and vdda-1p2 (vreg_l1c). Replace the incorrect phy-supply with these two named properties on both nodes.",https://git.kernel.org/torvalds/c/0d567fb7def9,,
+case10,teach,x1e80100-crd.dts,wrong_rail,outside_document,vdda-phy-supply = <&vreg_l3j_0p8>;,vdda-phy-supply = <&vreg_l3i_0p8>;,The PCIe4 PHY is powered by vreg_l3i (not vreg_l3j).,https://git.kernel.org/torvalds/c/30f593fa0088,,
+case11,test,x1e80100-qcp.dts,wrong_rail,similar_board,vdda-phy-supply = <&vreg_l3j_0p8>;,vdda-phy-supply = <&vreg_l3i_0p8>;,The PCIe4 PHY is powered by vreg_l3i (not vreg_l3j) on the CRD so assume the same applies to the QCP.,https://git.kernel.org/torvalds/c/f03dd49f884f,,
+case12,teach,x1-crd.dtsi,wrong_voltage,outside_document,"regulator-min-microvolt = <1200000>;
+regulator-max-microvolt = <1200000>;","regulator-min-microvolt = <1256000>;
+regulator-max-microvolt = <1256000>;","In the ACPI DSDT table, PPP_RESOURCE_ID_LDO2_J is configured with 1256000 uV instead of the 1200000 uV we have currently in the device tree. Use the same for consistency and correctness.",https://git.kernel.org/torvalds/c/5ce920e6a8db,,
+case13,test,x1e80100-qcp.dts,wrong_voltage,similar_board,"regulator-min-microvolt = <1200000>;
+regulator-max-microvolt = <1200000>;","regulator-min-microvolt = <1256000>;
+regulator-max-microvolt = <1256000>;","In the ACPI DSDT table, PPP_RESOURCE_ID_LDO2_J is configured with 1256000 uV instead of the 1200000 uV we have currently in the device tree. Use the same for consistency and correctness.",https://git.kernel.org/torvalds/c/efdbeae860bf,,
+case14,test,glymur-crd.dtsi,wrong_voltage,ontology,"regulator-min-microvolt = <1504000>;
+regulator-max-microvolt = <1504000>;","regulator-min-microvolt = <3304000>;
+regulator-max-microvolt = <3304000>;","L8B0 supplies the 3.3 V rail of the PTN3222 eUSB2 repeaters, but is configured to 1.504 V. Set it to the right range.",https://git.kernel.org/torvalds/c/663f5e10dd2f,,
+case15,test,sm8750-mtp.dts,wrong_voltage,outside_document,regulator-min-microvolt = <1200000>;,regulator-min-microvolt = <1800000>;,"The NT37801 Spec V1.0 chapter ""5.7.1 Power On Sequence"" states VDDI=1.65V~1.95V, so set sufficient voltage for panel nt37801. While 1.65V is within the range accepted by the panel, the power grid documentation specifies L12B as a 1.8V rail, so set the minimum to 1.8V to match what the hardware is expected to use.",https://git.kernel.org/torvalds/c/bf48271e14a3,,
+case16,test,sda660-inforce-ifc6560.dts,wrong_voltage,ontology,regulator-max-microvolt = <1896000>;,regulator-max-microvolt = <1804000>;,"L10A, being a fixed regulator, should have min_voltage = max_voltage, otherwise fixed rulator fails to probe. Fix the max_voltage range to be equal to minimum.",https://git.kernel.org/torvalds/c/1dd7d9d41ded,,
+case17,teach,sdm660-xiaomi-lavender.dts,missing_supply,binding,,vdda-pll-supply = <&vreg_l10a_1p8>;,Fixes the following dtbs check error:  phy@c012000: 'vdda-pll-supply' is a required property,https://git.kernel.org/torvalds/c/dbf62a117a1b,,
+case18,test,eliza-cqs-som.dtsi,missing_supply,binding,,"&pm7550ba_eusb2_repeater {
+vdd18-supply = <&vreg_l7b>;
+vdd3-supply = <&vreg_l17b>;
+};",Hardware works better when it's powered. Wire up the associated regulators.,https://git.kernel.org/torvalds/c/b3938d240803,,
+case19,test,sdm845-db845c.dts,missing_supply,outside_document,,"vreg_l23a_3p3: ldo23 {
+regulator-min-microvolt = <3300000>;
+regulator-max-microvolt = <3312000>;
+regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+};
+vdd-3.3-ch1-supply = <&vreg_l23a_3p3>;",Specify power supply for the second chain / antenna output of the onboard WiFi chip.,https://git.kernel.org/torvalds/c/c303e89f7f17,,
+case20,test,sm6125-xiaomi-ginkgo-common.dtsi,missing_supply,binding,,vbus-supply = <&pmi632_vbus>;,"VBUS supply property was moved from pmi632 typec node to USB-C connector. This fixes the following warning in kernel message. pmic@2:typec@1500: supply vdd-vbus not found, using dummy regulator",https://git.kernel.org/torvalds/c/a44338975cf8,,
