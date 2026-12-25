@@ -27,6 +27,8 @@ from langgraph.prebuilt import ToolNode
 from mcp import Client, StdioServerParameters
 from pydantic import BaseModel, ValidationError
 
+from siliconscout.ontology import BINDINGS, DTS
+
 ROOT = Path(__file__).parent.parent
 MAX_STEPS = 10  # model calls per agent run; the free tier allows few calls a day
 
@@ -34,15 +36,16 @@ MAX_STEPS = 10  # model calls per agent run; the free tier allows few calls a da
 SCOUT = """You find hardware description mistakes in Linux device tree files for Qualcomm boards.
 You get one mistake that a maintainer already fixed. Write a rule, a SPARQL SELECT that returns ?source, which finds
 the same kind of mistake on other boards. The fixed board itself is already correct, so the rule will not match it.
-First use query_ontology to learn how the graph describes the parts in the fix. Then test your rule with run_rule and
-improve it: it should match the cause of the mistake, not one board's names, and it should not match correct boards.
+Use query_ontology to learn how the graph describes the parts in the fix. Test a first rule with run_rule by your fourth
+reply, even if it is rough, and improve it with the replies you have left: it should match the cause of the mistake,
+not one board's names, and it should not match correct boards.
 The last rule that runs is your answer. When you are satisfied, reply with one sentence that explains the rule."""
 
 INVESTIGATOR = """You check one suspicious place in a Linux device tree file for a Qualcomm board.
 A rule learned from a past fix matched it, but rules can be wrong. Use query_ontology to look for evidence for and
 against, such as how boards with the same chip or the same kind of block do it. Then call Verdict.
-In sources, list the ?source values from the tool results that your reason relies on. Use "unsure" if the evidence is
-weak or mixed."""
+In sources, list the ?source values from the tool results that your reason relies on. At least one must be a different
+place than the suspicious one, otherwise the verdict is not accepted. Use "unsure" if the evidence is weak or mixed."""
 
 
 class Verdict(BaseModel):
@@ -76,29 +79,37 @@ async def mcp_tools(client: Client) -> dict[str, StructuredTool]:
     return {tool.name: wrap(tool) for tool in (await client.list_tools()).tools}
 
 
+def replies(state: MessagesState) -> int:
+    return sum(isinstance(message, AIMessage) for message in state["messages"])
+
+
 def build_agent(model, tools: list, answer: type[BaseModel] | None = None):
     """The usual agent loop: the model asks for tools, reads the results, and repeats until it answers."""
     bound = model.bind_tools([*tools, answer] if answer else tools)
 
     async def think(state: MessagesState) -> dict:
         start = time.monotonic()
-        reply = await bound.ainvoke(state["messages"])
+        system, *rest = state["messages"]
+        left = f"You have {MAX_STEPS - replies(state)} replies left, including this one."
+        reply = await bound.ainvoke([SystemMessage(f"{system.text}\n\n{left}"), *rest])
         did = [(call["name"], call["args"]) for call in reply.tool_calls] or reply.text
         print(f"[model took {time.monotonic() - start:.0f} s] {did}", file=sys.stderr, flush=True)
         return {"messages": [reply]}
 
     def next_step(state: MessagesState) -> str:
         calls = state["messages"][-1].tool_calls
-        steps = sum(isinstance(message, AIMessage) for message in state["messages"])
         answered = answer and any(call["name"] == answer.__name__ for call in calls)
-        return "tools" if calls and not answered and steps < MAX_STEPS else END
+        return "tools" if calls and not answered else END
+
+    def after_tools(state: MessagesState) -> str:
+        return "think" if replies(state) < MAX_STEPS else END
 
     graph = StateGraph(MessagesState)
     graph.add_node("think", think)
     graph.add_node("tools", ToolNode(tools))
     graph.add_edge(START, "think")
     graph.add_conditional_edges("think", next_step, ["tools", END])
-    graph.add_edge("tools", "think")
+    graph.add_conditional_edges("tools", after_tools, ["think", END])
     return graph.compile()
 
 
@@ -153,20 +164,24 @@ def last_rule(messages: list) -> tuple[str, list[dict]]:
 
 def read_verdict(messages: list, finding: dict) -> Verdict:
     """Accept a verdict only if it cites places that a tool really returned."""
-    calls = [call["args"] for call in messages[-1].tool_calls if call["name"] == "Verdict"]
+    calls = [call["args"] for message in messages if isinstance(message, AIMessage)
+             for call in message.tool_calls if call["name"] == "Verdict"]
     if not calls:
         return Verdict(verdict="unsure", reason="The investigator gave no verdict.", sources=[])
     try:
         verdict = Verdict(**calls[0])
     except ValidationError as error:
         return Verdict(verdict="unsure", reason=f"The verdict had the wrong shape: {error}", sources=[])
+    if verdict.verdict == "unsure":
+        return verdict
     seen = {finding["source"]}
     for message in messages:
         if isinstance(message, ToolMessage) and message.status != "error":
-            seen |= {str(value) for row in json.loads(message.content)["rows"] for value in row.values()}
+            seen |= {value for row in json.loads(message.content)["rows"] for value in row.values()
+                     if str(value).startswith((DTS, BINDINGS))}
     unseen = [source for source in verdict.sources if source not in seen]
-    if unseen or not verdict.sources:
-        problem = f"cites places no tool returned: {unseen}" if unseen else "cites no evidence"
+    if unseen or set(verdict.sources) <= {finding["source"]}:
+        problem = f"cites places no tool returned: {unseen}" if unseen else "cites nothing beyond the finding itself"
         return Verdict(verdict="unsure", reason=f"Not trusted, it {problem}. It said {verdict.verdict}: {verdict.reason}",
                        sources=[])
     return verdict

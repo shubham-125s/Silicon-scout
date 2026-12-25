@@ -64,7 +64,8 @@ def _add_board(graph: Graph, name: str, board: Board, bindings: Bindings, report
         iri = _iri("board", name, node.path)
         is_regulator = node in feeding or any(p.startswith("regulator-") for p in node.props)
         if is_regulator:
-            _add(graph, iri, SS.Regulator, node.source)
+            written = _strings(node.props["regulator-name"].value) if "regulator-name" in node.props else []
+            _add(graph, iri, SS.Regulator, node.source, name=[*written, *node.labels, node.name][0])
             if node.parent in blocks:
                 graph.add((iri, SS.partOf, _iri("board", name, node.parent.path)))
             for prop, limit in LIMITS.items():

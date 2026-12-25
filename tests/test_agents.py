@@ -31,8 +31,11 @@ def use(tool, **args):
     return AIMessage("", tool_calls=[{"name": tool, "args": args, "id": "call"}])
 
 
-def verdict(source, answer="likely_mistake"):
-    return use("Verdict", verdict=answer, reason="because", sources=[source])
+LOOK = use("query_ontology", sparql=RULE)  # shows both places
+
+
+def verdict(*sources, answer="likely_mistake"):
+    return use("Verdict", verdict=answer, reason="because", sources=list(sources))
 
 
 def hunt(*answers, limit=5):
@@ -47,7 +50,7 @@ def hunt(*answers, limit=5):
 
 def test_scout_writes_a_rule_and_investigator_judges_each_finding(graph_file):
     result, _ = hunt(use("run_rule", sparql=RULE), AIMessage("done"),
-                     use("query_ontology", sparql=RULE), verdict(ONE), verdict(TWO, "not_a_mistake"))
+                     LOOK, verdict(ONE, TWO), LOOK, verdict(ONE, answer="not_a_mistake"))
     assert result["rule"] == RULE
     assert [f["source"] for f in result["findings"]] == [ONE, TWO]
     assert [(v["finding"]["source"], v["verdict"]) for v in result["verdicts"]] == [
@@ -85,6 +88,20 @@ def test_a_verdict_that_cites_a_place_no_tool_returned_is_not_trusted(graph_file
     assert "made/up.dts:1" in result["verdicts"][0]["reason"]
 
 
+def test_a_verdict_needs_evidence_beyond_the_finding_itself(graph_file):
+    label = "vreg_l3"  # a tool returned it, but it is not a place that a person can open
+    show_label = use("query_ontology", sparql="SELECT ?l WHERE { ?r ss:label ?l }")
+    result, _ = hunt(use("run_rule", sparql=RULE), AIMessage("done"),
+                     LOOK, verdict(ONE), show_label, verdict(TWO, label))
+    assert [v["verdict"] for v in result["verdicts"]] == ["unsure", "unsure"]
+    assert "nothing beyond the finding" in result["verdicts"][0]["reason"]
+
+
+def test_an_honest_unsure_needs_no_evidence(graph_file):
+    result, _ = hunt(use("run_rule", sparql=RULE), AIMessage("done"), verdict(answer="unsure"), limit=1)
+    assert result["verdicts"][0]["reason"] == "because"
+
+
 def test_a_verdict_without_evidence_or_in_the_wrong_shape_is_unsure(graph_file):
     no_sources = use("Verdict", verdict="likely_mistake", reason="trust me", sources=[])
     wrong_shape = use("Verdict", verdict="maybe")
@@ -102,11 +119,26 @@ def test_an_agent_that_never_finishes_is_stopped(graph_file, monkeypatch):
 
 def test_the_command_lets_an_agent_use_all_its_steps_and_shows_them(graph_file, tmp_path, capsys):
     model = ScriptedModel(responses=[*[use("run_rule", sparql=RULE) for _ in range(agents.MAX_STEPS - 1)],
-                                     AIMessage("done"), verdict(ONE)], offered=[], prompts=[])
+                                     AIMessage("done"), LOOK, verdict(TWO)], offered=[], prompts=[])
     asyncio.run(agents.hunt(model, server.mcp, "case01", limit=1, saved=tmp_path / "runs.sqlite"))
     shown = capsys.readouterr()
     assert '"likely_mistake"' in shown.out
     assert shown.err.count("run_rule") == agents.MAX_STEPS - 1
+
+
+def test_a_rule_written_in_the_last_step_still_counts(graph_file, monkeypatch):
+    monkeypatch.setattr(agents, "MAX_STEPS", 2)
+    result, model = hunt(use("query_ontology", sparql=RULE), use("run_rule", sparql=RULE), LOOK, verdict(TWO), limit=1)
+    assert result["rule"] == RULE
+    assert result["verdicts"][0]["verdict"] == "likely_mistake"
+    assert len(model.prompts) == 4
+
+
+def test_an_agent_is_told_how_many_replies_it_has_left(graph_file, monkeypatch):
+    monkeypatch.setattr(agents, "MAX_STEPS", 3)
+    _, model = hunt(use("query_ontology", sparql=RULE), AIMessage("I give up"))
+    assert ["3 replies left" in model.prompts[0][0].text, "2 replies left" in model.prompts[1][0].text] == [True, True]
+    assert "3 replies left" not in model.prompts[1][0].text
 
 
 class BusyModel(ScriptedModel):
@@ -132,11 +164,11 @@ def test_a_stopped_run_continues_where_it_was_and_a_finished_one_starts_again(gr
     calls, shown = run(use("query_ontology", sparql=RULE), use("run_rule", sparql=RULE), busy)  # Scout is cut off
     assert calls == 3 and "run the same command" in shown.err
 
-    calls, shown = run(AIMessage("done"), verdict(ONE), busy)  # Scout goes on, then the Investigator is cut off
-    assert calls == 3 and json.dumps(RULE) in shown.out and "likely_mistake" in shown.out
+    calls, shown = run(AIMessage("done"), LOOK, verdict(TWO), busy)  # Scout goes on, then the Investigator is cut off
+    assert calls == 4 and json.dumps(RULE) in shown.out and "likely_mistake" in shown.out
 
-    calls, shown = run(verdict(TWO, "not_a_mistake"))  # only the last finding is left, earlier results are shown again
-    assert calls == 1
+    calls, shown = run(LOOK, verdict(ONE, answer="not_a_mistake"))  # only the last finding is left, earlier results are shown again
+    assert calls == 2
     assert json.dumps(RULE) in shown.out and "likely_mistake" in shown.out and "not_a_mistake" in shown.out
 
     calls, shown = run(AIMessage("I give up"))  # finished runs are not continued

@@ -32,7 +32,7 @@ ss:hasRule   a owl:ObjectProperty ; rdfs:domain ss:BlockType ; rdfs:range ss:Sup
 # --- Plain values ---
 ss:source     a owl:DatatypeProperty ; rdfs:range xsd:string ;
     rdfs:comment "Where the fact is written: path in the Linux tree, with :line for board and chip files." .
-ss:name       a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Supplies are named without -supply." .
+ss:name       a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Supplies are named without -supply. A regulator has its regulator-name, or its label if it has none." .
 ss:namePattern a owl:DatatypeProperty ; rdfs:domain ss:SupplyRule ; rdfs:range xsd:string ;
     rdfs:comment "Used instead of name when one rule covers several supplies." .
 ss:label      a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:comment "Device tree label, such as vreg_l3f_0p88." .

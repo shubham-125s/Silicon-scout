@@ -3,7 +3,7 @@
 Finds hardware description mistakes in Linux device tree files for Qualcomm chips, and learns a rule from each fix.
 
 **Status: day 1 of 3.** The golden set, one hand-written rule, the ontology, the MCP server and the two agents exist.
-The agents are tested with a scripted model only. No run with a real LLM has finished yet, so there are no agent results.
+In the first complete run with a real LLM, Scout learned the swap rule from case01 alone. A second run gave a much narrower rule. See "Agents" for both.
 
 ## What exists
 
@@ -41,8 +41,8 @@ Built from Linux of 24 December 2026:
 
 | | Boards | Blocks | Supplies | Regulators | Facts |
 |---|---|---|---|---|---|
-| Default (golden `test` boards left out) | 373 | 15,518 | 18,463 | 12,254 | 387,435 |
-| `--all-boards` | 393 | 16,546 | 19,798 | 13,024 | 411,844 |
+| Default (golden `test` boards left out) | 373 | 15,518 | 18,463 | 12,254 | 399,689 |
+| `--all-boards` | 393 | 16,546 | 19,798 | 13,024 | 424,868 |
 
 - Every supply and voltage was checked against the line it cites: 43,276 checked, 0 wrong.
 - The swap rule, written as a query on all boards, finds the same 17 nodes as `swap_rule.py` and one more:
@@ -84,16 +84,40 @@ load_case -> Scout -> Investigator (once per finding) -> end
 Safeguards in code, not in the prompt:
 
 - The rule and findings are taken from the tool results, not from what the model says it found.
-- A verdict that cites no evidence, or a place that no tool returned, becomes `unsure`.
-- Each agent run stops after 10 model calls. Only the first findings are investigated (3 by default).
+- A verdict that cites nothing beyond the finding itself, or a place that no tool returned, becomes `unsure`.
+- Each agent run stops after 10 model calls, and the agent is told how many it has left. Only the first findings are investigated (3 by default).
 - Progress is saved after each step in `build/runs.sqlite`. If a run stops, the same command continues it.
 - Scout sees only the chosen case. It has no `past_fixes` tool, so the case01 test stays fair.
 
-Real runs so far, both with `gemini-3.8-flash` on case01, 25 December 2026:
+### Real runs
 
-1. Stopped after 3 model calls by a bug in this project (a step limit that was too low). Fixed.
-2. Stopped after 5 model calls because Gemini answered 503 (high demand). Scout had not written a rule yet. Its last
-   query compared the two voltages on all boards, and was stopped at 30 seconds. That query is now fast.
+All on case01, 25 December 2026:
+
+| Run | Model | Result |
+|---|---|---|
+| 1 | `gemini-3.8-flash` | Stopped after 3 replies by a step limit that was too low. Bug in this project, fixed. |
+| 2 | `gemini-3.8-flash` | Stopped after 5 replies, Gemini was overloaded (503). No rule yet. |
+| 3 | `gemini-3.8-flash` | Stopped after 9 replies at the free limit of 20 requests a day. No rule yet. Agents now know how many replies are left. |
+| 4 | `gemini-3.5-flash-lite` | Finished. Scout wrote a rule. Its places are the same 17 that the hand-written rule finds. |
+| 5 | `gemini-3.5-flash-lite` | Finished. The rule finds only 4 of the 17 places. The Investigator's verdict is backed by evidence. |
+
+**Scout is not reliable yet.** In run 4 its first rule matched 27 places, and it then limited the rule to USB QMP PHYs,
+which left the 17. In run 5 it required the exact label `usb_dp_qmpphy`, which most of the other boards do not use, so it
+missed 13 places. The prompts and the graph changed a little between the runs, so they are not a clean comparison.
+
+**The Investigator** had no evidence in run 4: 5 of its 6 queries returned nothing, because they asked for a regulator's
+name and the graph only had labels. Regulators now have names, and a verdict must cite another place. In run 5 it called
+`qcs8550-ayaneo-pocket-ds.dts:1730` a `likely_mistake` because `sm8550-hdk.dts:1704`, a board with the same chip, has the
+same two regulators the other way round. Both lines were checked and are correct. It also said that boards do this
+"consistently", which is wrong: of the 15 boards with this chip and block, 7 have the lower voltage on `vdda-phy` and 8
+have the higher one.
+
+What the runs do not show:
+
+- The maintainer's reason in case01 names both voltages, so Scout turned an explanation into a general rule. It did not
+  discover the voltages itself.
+- The 17 places are candidates, not confirmed bugs.
+- Two finished runs on one case are too few to say how often this works.
 
 Gemini's free tier has a small daily limit, and Google may use what is sent to it to improve its products. The agents
 only send public Linux data. `GEMINI_MODEL` in `.env` changes the model (default `gemini-3.8-flash`).

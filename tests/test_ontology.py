@@ -43,6 +43,12 @@ def test_a_regulator_knows_the_power_chip_it_sits_in(linux):
     assert rows == [("qcom,pmic-regulators",)]
 
 
+def test_every_regulator_has_a_name(linux):
+    graph, _ = build(linux)
+    rows = ask(graph, 'SELECT ?label ?name WHERE { ?r a ss:Regulator ; ss:onBoard/ss:name "one" ; ss:label ?label ; ss:name ?name }')
+    assert rows == [("vreg_l3", "vreg_l3"), ("vreg_s4", "s4")]  # ldo3 has no regulator-name, so its label is used
+
+
 def test_nodes_without_power_information_are_left_out(linux):
     graph, _ = build(linux)
     assert not any("timer" in str(s) for s in graph.subjects())
