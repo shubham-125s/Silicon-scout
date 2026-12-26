@@ -2,6 +2,13 @@
 
 Each entry is written and committed before the experiment runs. The result is added afterwards.
 
+| Experiment | Question | Outcome |
+|---|---|---|
+| [0](#0-runs-that-were-not-planned-here) | Early runs, not planned | Exploration only |
+| [1](#1-does-siliconscout-find-more-than-a-plain-llm) | More finds than a plain LLM? | **No clear win.** Prediction wrong |
+| [2](#2-does-refusing-name-only-rules-make-scout-learn-causes) | Better rules if name rules are refused? | Part A: 3 to 7 usable of 15. Part B not run |
+| [3](#3-are-the-places-that-the-swap-rule-flags-in-current-linux-real-mistakes) | Are the 17 flagged places real? | All 17 likely. Not confirmed by a maintainer |
+
 ## 0. Runs that were not planned here
 
 The five Gemini runs on case01 and the first scoring of 25 December 2026 ran before this file existed. No expected

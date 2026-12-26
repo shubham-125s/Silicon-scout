@@ -1,6 +1,6 @@
 # Design decisions
 
-This file starts with step 4. Earlier choices are explained in the README.
+This file starts with step 4. Earlier choices are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 1. How to show a system the mistake (25 December 2026)
 
@@ -44,3 +44,10 @@ after it. From now on, changes to the prompts could be influenced by it, so they
 - **Reason:** with (a), a part of a name such as `l3j` slips through. With (b), anything unknown is refused.
 - **The price:** some general rules are refused too, such as a2 for case01, which looks for "qmp" in a label. Numbers are
   not checked, so a voltage that only one board has can still slip through.
+
+## 7. How to lay out the documentation
+
+- **Options:** (a) one long README, (b) a short README with diagrams, and the details in `docs/ARCHITECTURE.md`.
+- **Choice:** b.
+- **Reason:** a reader sees the problem, the results and the limits first. The diagrams are Mermaid and text, so they
+  stay editable and need no image files.
