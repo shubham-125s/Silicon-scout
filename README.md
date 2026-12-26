@@ -30,14 +30,14 @@ The wrong version is still valid and compiles, so the mistake is easy to miss an
 ## How it works
 
 ```mermaid
-flowchart LR
-    L["Linux board files<br/>and bindings"] --> O["Ontology<br/>facts with file and line"]
-    O --> M["MCP server<br/>3 tools"]
-    F["One past fix"] --> S["Scout agent<br/>writes a rule"]
-    S <--> M
+flowchart TB
+    L["Linux board files and bindings"] --> O["Ontology: facts with file and line"]
+    O --> M["MCP server: 3 tools"]
+    F["One past fix"] --> S["Scout agent writes a rule"]
+    M <--> S
     S --> R["Flagged places"]
-    R --> I["Investigator agent<br/>looks for evidence"]
-    I <--> M
+    R --> I["Investigator agent looks for evidence"]
+    M <--> I
     I --> P["A person decides"]
 ```
 
