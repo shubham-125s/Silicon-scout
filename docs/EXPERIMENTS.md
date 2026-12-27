@@ -11,6 +11,7 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Yes in 2 of 3 runs (2 of 5 with earlier versions). A plain LLM found the edit 3 of 3 times, without evidence |
 | [5](#5-does-a-deadline-in-code-make-scout-more-reliable) | Does a deadline in code make Scout more reliable? | Half done: 16 of 32 runs |
 | [6](#6-does-the-deadline-help-on-a-second-model) | Does the deadline help on a second model? | Not shown: 4 of 8 against 3 of 8, and one run worse on other cases |
+| [7](#7-does-scout-do-better-if-an-empty-rule-does-not-count) | Does Scout do better if an empty rule does not count? | Planned |
 
 ## 0. Runs that were not planned here
 
@@ -474,3 +475,28 @@ runs never. On case01 the deadline turned "no rule" into "a rule that finds noth
 came out of each of the 7 successful Scout runs.
 
 **What it does not show:** anything about Gemini, where experiment 5 is still open. 8 runs and 4 runs are few.
+
+## 7. Does Scout do better if an empty rule does not count?
+
+Planned on 27 December 2026, before the change was built or run.
+
+**Why:** in experiment 6 new Scout failed 4 of 8 times on case01. Three times an empty rule ended the deadline, and once a rule with 7 places was
+replaced by an empty one.
+
+**The one change: a rule that finds no place does not count.** It has two effects. The deadline goes on: Scout may look at the graph for one
+reply, and then the next rule is due. And an empty rule does not replace a rule that found something. Scout is told in the reminder that
+empty rules do not count. If every rule is empty, the last one is still the answer, as before.
+
+**Runs:** 12 with DeepSeek V3.2 on Bedrock: case01 8 times, case07 and case17 twice each. No new run starts once 1 dollar is spent.
+
+**Compared with:** the runs of experiment 6 from the same evening, which are not repeated: new Scout 4 of 8 and 1 of 4, old Scout 3 of 8 and 2 of 4,
+plain LLM 1 of 8. The validator flags nothing here.
+
+**Measures:** the same as in experiments 5 and 6.
+
+**Expected:** `lemans-evk` flagged in 6 or more of 8, and at least 1 of 4 usable on case07 and case17.
+
+**What would prove us wrong:** 4 or fewer of 8, or 0 of 4. With 5 of 8 it is not decided.
+
+**Limits known before:** the change was made after reading the failures on case01, so case01 is not an unseen test. The runs are not mixed with
+the old ones in time. 12 runs are few. A mistake that is really on no other board would make every good rule look empty.
