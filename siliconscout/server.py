@@ -1,4 +1,4 @@
-"""MCP server: three tools for the agent. Start it with: python -m siliconscout.server
+"""MCP server: four tools for the agents that only read. Start it with: python -m siliconscout.server
 
 The agent writes the queries, so they are checked first and stopped if they take too long.
 """
@@ -209,6 +209,48 @@ def run_rule(sparql: str) -> dict[str, Any]:
         raise ToolError("Rule refused: it depends on a name, label, path or file, so it only fits boards that use the same "
                         "one. Describe the cause instead, with supply names, chip names, compatible texts or voltages.")
     return {"places": len(findings), "findings": [findings[source] for source in sorted(findings, key=str)][:MAX_ROWS]}
+
+
+WIRING = """SELECT ?board ?block ?type ?supply ?source ?label ?low ?flagged WHERE {
+  ?s ss:name "NAME" ; ss:source ?flagged .
+  ?b ss:hasSupply ?s ; ss:onBoard ?on ; ss:label ?block ; ss:ofType ?t ; ss:hasSupply ?o .
+  ?on ss:name ?board . ?t ss:compatible ?type .
+  ?o ss:name ?supply ; ss:source ?source ; ss:fedBy ?r . ?r ss:label ?label ; ss:minimum ?m . ?m ss:microvolts ?low }"""
+
+
+@mcp.tool()
+def similar_wiring(source: str) -> dict[str, Any]:
+    """Compare one power supply setting with how the same supplies are wired elsewhere.
+
+    source is the file and line of the setting. The answer has the block it belongs to with the lowest voltage each supply
+    can get, other blocks with the same supplies on the same board, on other boards, and a count of which supply is lower.
+    """
+    names = [row["name"] for row in select(f"SELECT DISTINCT ?name WHERE {{ ?s ss:source {json.dumps(source)} ; "
+                                           "ss:name ?name ; a ss:Supply }")]
+    if not names:
+        raise ToolError(f"No power supply setting at {source}. Use the ?source text of a finding.")
+    name = names[0]
+    blocks: dict[tuple, dict] = {}
+    for row in select(WIRING.replace("NAME", name)):
+        block = blocks.setdefault((row["board"], row["flagged"]), {
+            "board": row["board"], "block": row["block"], "type": row["type"]})
+        block[row["supply"]] = {"volts": row["low"] / 1e6, "regulator": row["label"], "source": row["source"]}
+    place = next((block for (_, flagged), block in blocks.items() if flagged == source), None)
+    if place is None or name not in place:
+        raise ToolError(f"The voltage at {source} is not known.")
+    pairs = [key for key, value in place.items() if isinstance(value, dict) and key != name]
+    others = {flagged: block for (_, flagged), block in blocks.items()  # boards share files, so count each place once
+              if flagged != source and name in block and any(pair in block for pair in pairs)}
+    count: dict[str, int] = {}
+    for pair in pairs:
+        both = [(b[name]["volts"], b[pair]["volts"]) for b in others.values() if pair in b]
+        count |= {f"{name} lower than {pair}": sum(a < b for a, b in both),
+                  f"{name} higher than {pair}": sum(a > b for a, b in both), "equal": sum(a == b for a, b in both)}
+    here = [block for block in others.values() if block["board"] == place["board"]]
+    elsewhere = [block for block in others.values() if block["board"] != place["board"]]
+    elsewhere.sort(key=lambda block: (block["type"] != place["type"], block["board"]))
+    return {"place": place, "same_board": here[:8], "other_boards": elsewhere[:8], "how_others_do_it": count,
+            "note": "Voltages are the lowest that the regulator may give. Many boards copy each other."}
 
 
 if __name__ == "__main__":

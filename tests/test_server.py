@@ -19,12 +19,12 @@ def call(tool, **arguments):
     return result.is_error, result.content[0].text if result.is_error else result.structured_content
 
 
-def test_the_agent_sees_three_tools_and_the_vocabulary():
+def test_the_agent_sees_four_tools_and_the_vocabulary():
     async def run():
         async with Client(server.mcp) as client:
             return (await client.list_tools()).tools
     tools = {tool.name: tool.description for tool in asyncio.run(run())}
-    assert set(tools) == {"query_ontology", "past_fixes", "run_rule"}
+    assert set(tools) == {"query_ontology", "past_fixes", "run_rule", "similar_wiring"}
     assert "ss:fedBy" in tools["query_ontology"]
 
 

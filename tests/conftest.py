@@ -64,3 +64,36 @@ def graph_file(linux, tmp_path, monkeypatch):
     server.load.cache_clear()
     yield path
     server.load.cache_clear()
+
+
+TWO_PORTS = """#include "chip.dtsi"
+/ { compatible = "qcom,wrong", "qcom,chip"; };
+&usb_phy {
+	vdda-phy-supply = <&vreg_l3>;
+	vdda-pll-supply = <&vreg_l1>;
+	status = "okay";
+};
+&idle {
+	vdda-phy-supply = <&vreg_l1>;
+	vdda-pll-supply = <&vreg_l3>;
+	status = "okay";
+};
+"""
+
+
+@pytest.fixture
+def swapped(linux, monkeypatch):
+    """A Linux folder where the second port of the board `wrong` has its two supplies swapped, on line 9."""
+    regulator = """vreg_l1: ldo1 {
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <1260000>;
+			};
+			vreg_l3: ldo3 {"""
+    (linux / DTS / "chip.dtsi").write_text(CHIP.replace("vreg_l3: ldo3 {", regulator))
+    (linux / DTS / "wrong.dts").write_text(TWO_PORTS)
+    path = linux / "swapped.ttl"
+    build(linux)[0].serialize(path)
+    monkeypatch.setattr(server, "GRAPH", path)
+    server.load.cache_clear()
+    yield linux
+    server.load.cache_clear()
