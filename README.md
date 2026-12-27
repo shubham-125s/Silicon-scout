@@ -79,7 +79,9 @@ One board (`lemans-evk`), `gemini-3.5-flash-lite`, 27 December 2026:
 > **The team adds evidence and safety, not better answers.** A plain LLM finds this two-line edit for about a twentieth of the
 > tokens. Two earlier versions of the team failed once each on the same place, so over all versions it is 2 of 5.
 
-Scout is the weak step: it does not always write a usable rule. Details and failures:
+Scout is the weak step: it does not always write a usable rule. Two changes to it were tested on a second model, DeepSeek V3.2, and did
+not make it more reliable: 3, 4 and 3 of 8 runs found the board ([experiments 6 and 7](docs/EXPERIMENTS.md#6-does-the-deadline-help-on-a-second-model)).
+Those tests cost about 2 dollars. Everything else runs on a free model. Details and failures:
 [experiment 4](docs/EXPERIMENTS.md#4-can-the-team-take-a-flagged-place-to-a-checked-patch).
 
 ### Finding known mistakes

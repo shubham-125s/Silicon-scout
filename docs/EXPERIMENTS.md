@@ -11,7 +11,7 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Yes in 2 of 3 runs (2 of 5 with earlier versions). A plain LLM found the edit 3 of 3 times, without evidence |
 | [5](#5-does-a-deadline-in-code-make-scout-more-reliable) | Does a deadline in code make Scout more reliable? | Half done: 16 of 32 runs |
 | [6](#6-does-the-deadline-help-on-a-second-model) | Does the deadline help on a second model? | Not shown: 4 of 8 against 3 of 8, and one run worse on other cases |
-| [7](#7-does-scout-do-better-if-an-empty-rule-does-not-count) | Does Scout do better if an empty rule does not count? | Planned |
+| [7](#7-does-scout-do-better-if-an-empty-rule-does-not-count) | Does Scout do better if an empty rule does not count? | No: 3 of 8, against 4 of 8 before |
 
 ## 0. Runs that were not planned here
 
@@ -500,3 +500,28 @@ plain LLM 1 of 8. The validator flags nothing here.
 
 **Limits known before:** the change was made after reading the failures on case01, so case01 is not an unseen test. The runs are not mixed with
 the old ones in time. 12 runs are few. A mistake that is really on no other board would make every good rule look empty.
+
+### Result (28 December 2026, code `f393ef8`)
+
+All 12 runs finished, for 0.58 dollars by our count of tokens. Every rule is in `evaluation/scout_runs_empty.jsonl`.
+
+| DeepSeek V3.2 | Old Scout | With the deadline | Also: empty rules do not count |
+|---|---|---|---|
+| case01: last rule flags `lemans-evk` | 3 of 8 | 4 of 8 | **3 of 8** |
+| case01: ended with no rule or an empty one | 5 | 4 | 2 |
+| case07 and case17: usable | 2 of 4 | 1 of 4 | **3 of 4** |
+
+**We were wrong.** The plan expected 6 or more of 8 and said that 4 or fewer would prove us wrong. The part about case07 and case17 held, but it is
+4 runs, and one of the three usable rules flags 111 places, so it is hardly a precise rule.
+
+**What the change did:** fewer runs ended empty-handed, 2 instead of 4. The mistake moved to another place.
+
+**The new cause: Scout makes a good rule worse.** In runs 5, 6 and 7 an earlier rule flagged `lemans-evk` and all 17 known places. Scout then
+narrowed it to voltages close to those of the example, such as "0.80 to 0.96 V", and lost the board, which has 0.72 V. This is also what went
+wrong in the first miss on Gemini in experiment 4.
+
+**Looking back, not a result:** in 6 of these 8 runs some rule on the way flagged the board. Always taking the first rule that finds something would
+have given 6 of 8 here. This was seen after the runs, so it would need its own plan and new runs. It could also keep rules that are too wide: the
+first one in run 5 flagged 527 places.
+
+**Taken together:** three versions of Scout found the board in 3, 4 and 3 of 8 runs on this model. Neither change is shown to make it more reliable.

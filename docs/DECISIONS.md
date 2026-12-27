@@ -122,3 +122,10 @@ after it. From now on, changes to the prompts could be influenced by it, so they
 - **Choice:** c, with DeepSeek V3.2 on Amazon Bedrock and a limit of 5 dollars, because the owner wanted a result the same day. Gemini
   stays the default everywhere else.
 - **Reason:** b would mix two changes. The same model was used through Bedrock in an earlier project of the owner.
+
+## 19. Keeping the two changes to Scout
+
+- **Options:** (a) go back to the Scout of experiment 4, (b) keep the deadline and "empty rules do not count", (c) go on changing Scout.
+- **Choice:** b for now, and stop changing it.
+- **Reason:** neither change is shown to help or to harm. They remove runs that end without any rule, which are the least useful to a person. Each
+  further change tried on the same few cases makes a lucky result more likely, so the next one needs past fixes that were not used yet.
