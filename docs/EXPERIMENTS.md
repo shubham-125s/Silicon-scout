@@ -346,8 +346,8 @@ What the plain LLM does not give:
   so "checks failed" is not a fair count against it.
 - **An answer about the place it was asked about.** This is what the three correct places show.
 
-**The weak step is Scout.** In 6 starts with Scout on 27 December, versions 2 and 3 and two runs from the live page, it wrote
-a usable rule 4 times. Once it ran out of replies without a rule. Once it used the exact voltages of the example as limits,
+**The weak step is Scout.** In 7 starts with Scout on 27 December, versions 2 and 3 and three runs from the live page, it wrote
+a usable rule 5 times. Once it ran out of replies without a rule. Once it used the exact voltages of the example as limits,
 and 1.14 V on this board was just outside them.
 
 **Limits:** one kind of mistake, one board, one model, one run for each correct place. The three correct places are in the
@@ -365,3 +365,6 @@ faults:
   try again. This does not change any result above: both successful runs had the right line.
 
 So "all checks passed" means that the edit is safe to look at, not that the message is right. A person still has to read it.
+
+A second run from the live page, after that change (code `3c8cc68`), passed all 9 checks with the right `Fixes:` line, on the
+first try. It is one run, so it does not show that the false sentence cannot come back.
