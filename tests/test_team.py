@@ -7,11 +7,11 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 from mcp import Client
+from test_workshop import BODY, NEW, OLD, PLACE, RULE, shop  # noqa: F401 the fixture
 
 from siliconscout import server, team, workshop
 from siliconscout.guard import fingerprint
 from siliconscout.telemetry import read_log
-from tests.test_workshop import BODY, NEW, OLD, PLACE, RULE, shop  # noqa: F401 the fixture
 
 FIRST_PORT = PLACE.replace(":9", ":4")
 
