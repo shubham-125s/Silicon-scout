@@ -5,7 +5,7 @@
     python -m siliconscout.evaluate_scout run empty               # experiment 7, also on Bedrock
     python -m siliconscout.evaluate_scout score gemini ../linux   # uses no LLM
 
-The Scout of experiments 5 and 6 did not know the change of experiment 7. Run those from commits c90235e and a3c9220.
+The Scout of experiments 5 and 6 did not know the change of experiment 7. Run those from commits af56075 and 9f5af54.
 """
 
 import argparse

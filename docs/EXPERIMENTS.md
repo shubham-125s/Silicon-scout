@@ -525,3 +525,16 @@ have given 6 of 8 here. This was seen after the runs, so it would need its own p
 first one in run 5 flagged 527 places.
 
 **Taken together:** three versions of Scout found the board in 3, 4 and 3 of 8 runs on this model. Neither change is shown to make it more reliable.
+
+## Commit numbers that changed
+
+On 28 December 2026 the text of the `lemans-evk` patch was taken out of the saved runs and out of the history, because it has not been sent to
+Linux yet. In `evaluation/team_runs.jsonl` this removed patches, edits and patch messages, and the names of two regulators. No outcome, check result,
+voltage or count was changed. Commits after `88440d3` got new numbers. The runs keep the numbers they were saved with:
+
+| Saved as | Now |
+|---|---|
+| `3c8cc68` | `ea00f86` |
+| `c90235e` | `af56075` |
+| `a3c9220` | `9f5af54` |
+| `f393ef8` | `3394854` |

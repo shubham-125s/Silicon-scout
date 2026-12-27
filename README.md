@@ -8,6 +8,8 @@ prepares a checked patch. A person decides.**
 
 Python · LangGraph · MCP · OpenTelemetry · RDF/OWL and SPARQL · Gemini · pytest · GitHub Actions
 
+![The live page: experiment 4, run 2 on lemans-evk](docs/live-page.png)
+
 [The problem](#the-problem) · [How it works](#how-it-works) · [Patch team](#the-patch-team) · [Results](#results) ·
 [Found in current Linux](#found-in-current-linux) · [Quick start](#quick-start) · [Limits](#limits)
 
