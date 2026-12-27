@@ -200,6 +200,8 @@ public Linux data. Without `GEMINI_MODEL` they use `gemini-3.8-flash`, which all
 
 ## Limits
 
+- **The checks do not read prose.** In one run every check that ran passed, and the patch message still had a false sentence about an
+  older commit. This is why a person decides.
 - **Small test.** 15 cases and 3 runs are few, and five of the cases are the same kind of swap.
 - **Reviewed from summaries.** The owner approved all 20 cases from a summary of the Linux files, not from tests on real
   hardware, and noted five as weak: four of the 15 and one of the five to learn from (`golden/review.csv`).

@@ -294,7 +294,8 @@ def run_checks(source: str, rule: str, subject: str, body: str, fixes: str = "")
         added = [row[1:].strip() for row in change.splitlines() if row.startswith("+")]
         add("Fixes names the change that caused it", text in added, f"That change {'added' if text in added else 'did not add'}: {text}")
     else:
-        add("Fixes names the change that caused it", None, "The message has no usable Fixes line.")
+        add("Fixes names the change that caused it", False if commits else None,
+            "Set fixes to the change that added the wrong lines." if commits else f"No history of {file} to check it with.")
 
     signed = re.findall(r"^\s*(?:Signed-off-by|Reviewed-by|Acked-by|Tested-by|Reported-by).*$", body, re.MULTILINE | re.IGNORECASE)
     add("Left for a person to sign", not signed, "Agents must not add: " + "; ".join(signed) if signed else

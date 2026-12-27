@@ -353,3 +353,15 @@ and 1.14 V on this board was just outside them.
 **Limits:** one kind of mistake, one board, one model, one run for each correct place. The three correct places are in the
 same file as the mistake, which made Part B an odd test for the plain LLM. No hardware was tested, `dtbs_check` was not run, and
 no maintainer has seen the patch.
+
+### After the experiment: one run on the live page, checked by hand (27 December 2026, code `88440d3` or later)
+
+A run from the live page also reached the person, with the right edit. Reading its message against the real commits showed two
+faults:
+
+- **A false sentence.** It says that commit `932113c3c778` left `lemans-evk` out. That commit fixed the first USB port of
+  `lemans-evk` and left out only the second. The checks prove that a commit exists, not that a sentence about it is true.
+- **No `Fixes:` line.** The check said "not run", so the patch was let through. A missing line now fails, and the Fixer has to
+  try again. This does not change any result above: both successful runs had the right line.
+
+So "all checks passed" means that the edit is safe to look at, not that the message is right. A person still has to read it.

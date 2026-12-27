@@ -138,6 +138,7 @@ def test_the_fixes_line_is_built_from_history_not_by_the_agent(shop, monkeypatch
     assert f'Fixes: {sha[:12]} ("Add the port")' in result["patch"]
     assert found["Fixes names the change that caused it"] == "pass"
     assert checks(fixes="b" * 12)[1]["Commits in the message exist"] == "fail"
+    assert checks()[1]["Fixes names the change that caused it"] == "fail"  # the Fixer has to try again
 
 
 def test_a_long_message_is_wrapped_for_linux(shop):

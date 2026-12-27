@@ -104,7 +104,7 @@ function read(list) {  // turns the OpenTelemetry records into what the page sho
 function tagOf(name, x) {
   if (!x || x.state !== "done") return x?.state === "running" && name === "Person" ? ["Waiting for you","wait"] : null;
   if (name === "Person") return x.approved ? ["Approved","good"] : ["Rejected","bad"];
-  if (name === "Tester" && x.answer) { const failed = x.answer.filter(c => c.result === "fail").length; return failed ? [failed + " failed","bad"] : [x.answer.filter(c => c.result === "pass").length + " passed","good"]; }
+  if (name === "Tester" && x.answer) { const count = r => x.answer.filter(c => c.result === r).length, missed = count("not run"); return count("fail") ? [count("fail") + " failed","bad"] : [count("pass") + " passed" + (missed ? ", " + missed + " not run" : ""), missed ? "" : "good"]; }
   if (name === "Scout") { const last = x.calls.filter(c => c.tool === "run_rule" && c.worked).at(-1); return last ? [JSON.parse(last.result.replace(/\n/g, "").match(/^\{\s*"places":\s*\d+/)?.[0] + "}").places + " places flagged","bad"] : ["No rule",""]; }
   if (name === "Fixer") return [x.times > 1 ? "Try " + x.times : "Patch written","good"];
   return WORDS[x.answer?.finding || x.answer?.verdict] || ["No usable answer",""];
