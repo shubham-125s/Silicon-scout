@@ -3,11 +3,12 @@
 [![ci](https://github.com/shubham-125s/Silicon-scout/actions/workflows/ci.yml/badge.svg)](https://github.com/shubham-125s/Silicon-scout/actions/workflows/ci.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-**Learns a hardware description mistake from one Linux fix, then looks for the same mistake on other Qualcomm boards.**
+**A team of agents learns a hardware description mistake from one Linux fix, finds it on another Qualcomm board, and
+prepares a checked patch. A person decides.**
 
-Python · LangGraph · MCP · RDF/OWL and SPARQL · Gemini · pytest · GitHub Actions
+Python · LangGraph · MCP · OpenTelemetry · RDF/OWL and SPARQL · Gemini · pytest · GitHub Actions
 
-[The problem](#the-problem) · [How it works](#how-it-works) · [Results](#results) ·
+[The problem](#the-problem) · [How it works](#how-it-works) · [Patch team](#the-patch-team) · [Results](#results) ·
 [Found in current Linux](#found-in-current-linux) · [Quick start](#quick-start) · [Limits](#limits)
 
 ## The problem
@@ -30,25 +31,58 @@ The wrong version is still valid and compiles, so the mistake is easy to miss an
 ## How it works
 
 ```mermaid
-flowchart TB
-    L["Linux board files and bindings"] --> O["Ontology: facts with file and line"]
-    O --> M["MCP server: 3 tools"]
-    F["One past fix"] --> S["Scout agent writes a rule"]
-    M <--> S
-    S --> R["Flagged places"]
-    R --> I["Investigator agent looks for evidence"]
-    M <--> I
-    I --> P["A person decides"]
+flowchart LR
+    F["One past fix"] --> S["Scout<br/>writes a rule"]
+    S --> H["Hardware rules"] & B["Similar boards"] & C["Change history"]
+    H & B & C --> K["Skeptic<br/>tries to refute it"]
+    K --> X["Fixer<br/>edits a copy"]
+    X --> T["Tester<br/>no LLM"]
+    T -->|"failed: try again"| X
+    T --> P["A person<br/>approves or rejects"]
 ```
 
 1. **Read the boards.** Every supply and voltage goes into one graph, with the file and line it came from.
-2. **Learn.** Scout reads one fixed mistake and writes a rule as a SPARQL query.
-3. **Search.** The rule runs on every board.
-4. **Check.** The Investigator looks for evidence for or against a flagged place.
+2. **Learn.** Scout reads one fixed mistake and writes a rule as a SPARQL query. The rule runs on every board.
+3. **Investigate.** Three agents work at the same time, each with its own source.
+4. **Doubt.** The Skeptic tries to prove that the flagged place is correct. If it can, the run stops.
+5. **Fix and test.** The Fixer edits a copy of the board file. Nine checks run without an LLM, Linux's own compiler and patch
+   checker among them.
+6. **Decide.** Nothing is saved as a finished patch before a person approves exactly that patch. **Nothing is ever sent to Linux.**
+
+### The patch team
+
+| Part | How it is done | Where |
+|---|---|---|
+| Agents | LangGraph: three in parallel, a loop between Fixer and Tester, a pause for the person | `team.py` |
+| Tools | Two MCP servers: the board graph, and a workshop for files, history and checks | `server.py`, `workshop.py` |
+| Data sources | Board files, binding rules, change history on GitHub, past fixes | |
+| Skills | One `SKILL.md` for each agent of the patch team that uses an LLM | `skills/` |
+| Guard | Allows, blocks or holds every tool call. The approval is tied to the SHA-256 of the patch | `guard.py` |
+| Observability | OpenTelemetry records of every model call, tool call and decision, and a page that replays them | `telemetry.py`, `live.py` |
+| Evals | Written predictions, two baselines, failed runs kept | [experiments](docs/EXPERIMENTS.md) |
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Results
+
+### From a flagged place to a patch
+
+One board (`lemans-evk`), `gemini-3.5-flash-lite`, 27 December 2026:
+
+| | Team | Plain LLM, one question |
+|---|---|---|
+| The mistake | Patch that passes all 9 checks in **2 of 3** runs | Right two lines in **3 of 3** runs |
+| Three correct places | Stopped **3 of 3** times | Changed the real mistake instead, 3 of 3 times |
+| Evidence | File, line and commit for each claim | None, and voltages copied from the example |
+| Tokens, on the mistake | 158,000 to 364,000 | About 14,000 |
+
+> **The team adds evidence and safety, not better answers.** A plain LLM finds this two-line edit for about a twentieth of the
+> tokens. Two earlier versions of the team failed once each on the same place, so over all versions it is 2 of 5.
+
+Scout is the weak step: it does not always write a usable rule. Details and failures:
+[experiment 4](docs/EXPERIMENTS.md#4-can-the-team-take-a-flagged-place-to-a-checked-patch).
+
+### Finding known mistakes
 
 15 known mistakes that the systems did not learn from. Each LLM system ran 3 times with `gemini-3.5-flash-lite` and the
 same five past fixes.
@@ -140,6 +174,14 @@ python -m siliconscout.evaluate learn 1          # Scout on each teach case
 python -m siliconscout.evaluate plain 1          # the plain LLM on each test case
 ```
 
+**The patch team, with its live page.** Two checks use Linux's own `dtc` and `checkpatch.pl`
+(`scripts/get_kernel_tools.sh`). Without them these checks say "not run", and the person who decides sees that.
+
+```sh
+python -m siliconscout.live                      # then open http://127.0.0.1:8017
+python -m siliconscout.team lemans-evk.dts       # the same in the terminal
+```
+
 Gemini's free tier has a daily limit, and Google may use what is sent to it to improve its products. The agents only send
 public Linux data. Without `GEMINI_MODEL` they use `gemini-3.8-flash`, which allowed 20 requests a day when we ran it.
 
@@ -149,7 +191,8 @@ public Linux data. Without `GEMINI_MODEL` they use `gemini-3.8-flash`, which all
 
 | Path | What is there |
 |---|---|
-| `siliconscout/` | Board reader, ontology, MCP server, agents, scoring |
+| `siliconscout/` | Board reader, ontology, two MCP servers, agents, guard, live page, scoring |
+| `skills/` | What each agent of the patch team is told to do |
 | `golden/` | 20 power supply mistakes from real Linux commits: 5 to learn from, 15 to score on |
 | `evaluation/` | Saved LLM answers and the results table |
 | `tests/` | pytest tests |

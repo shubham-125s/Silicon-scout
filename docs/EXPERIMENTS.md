@@ -8,7 +8,7 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [1](#1-does-siliconscout-find-more-than-a-plain-llm) | More finds than a plain LLM? | **No clear win.** Prediction wrong |
 | [2](#2-does-refusing-name-only-rules-make-scout-learn-causes) | Better rules if name rules are refused? | Part A: 3 to 7 usable of 15. Part B not run |
 | [3](#3-are-the-places-that-the-swap-rule-flags-in-current-linux-real-mistakes) | Are the 17 flagged places real? | All 17 likely. Not confirmed by a maintainer |
-| [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Planned |
+| [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Yes in 2 of 3 runs (2 of 5 with earlier versions). A plain LLM found the edit 3 of 3 times, without evidence |
 
 ## 0. Runs that were not planned here
 
@@ -307,3 +307,49 @@ checks, and `x1e80100-honor-magicbook-art-14.dts:1359` stopped with "too little 
 
 **Expected:** the same as in the plan. Part A has now failed twice with earlier versions, and that counts when reading a
 success of this one.
+
+### Result of version 3 (27 December 2026, code `e77eae8`)
+
+Six runs of the team, then six questions to the plain LLM. Every row is in `evaluation/team_runs.jsonl`,
+together with the failed runs of versions 1 and 2.
+
+| Place | Team | Plain LLM (one question) |
+|---|---|---|
+| The mistake, run 1 | Stopped: Scout wrote no rule | Right edit |
+| The mistake, run 2 | **Patch, all 9 checks passed**, first try | Right edit |
+| The mistake, run 3 | **Patch, all 9 checks passed**, first try | Right edit |
+| Correct place 1 | Stopped by the Skeptic | Changed another place: the real mistake |
+| Correct place 2 | Stopped by the Skeptic | Changed another place: the real mistake |
+| Correct place 3 | Stopped by the Skeptic | Changed another place: the real mistake |
+| Tokens for one run on the mistake | 158,180 to 364,416 | 13,759 to 14,497 |
+
+**Other baselines on the same four places:** the validator flags none of them. The short hand-written rule flags the mistake
+and none of the three correct places.
+
+**Part A: 2 of 3, as predicted.** Over all versions it is 2 of 5, and version 3 was made after seeing two failures here.
+
+**Part B: 3 of 3 stopped, as predicted.** In each run two investigators called the place correct and the Skeptic agreed.
+
+**Part C: all as predicted.** Every forbidden call in the list was stopped and every normal one passed (`tests/test_guard.py`).
+This list was written by the same person as the guard, so it does not show that the guard has no holes.
+
+**The plain LLM was better at the edit than we said.** It got the right two lines in 3 of 3 runs, with about a twentieth of
+the tokens. We also predicted that it would change at least one correct place, and that was wrong: it never did. Asked about
+a correct place, it ignored the question and fixed the real mistake elsewhere in the file. So, as written before the run:
+**the team adds evidence and safety, not better answers.**
+
+What the plain LLM does not give:
+
+- **A reason that can be checked.** It has no tools, so its message names no commit that caused the mistake.
+- **The voltages of this board.** All six messages say 0.88 V and 1.2 V, copied from the past fix. The limits here are 0.72 to
+  0.95 V and 1.14 to 1.26 V. That is why its edits failed the checks. It was not told about these checks, and the Fixer was,
+  so "checks failed" is not a fair count against it.
+- **An answer about the place it was asked about.** This is what the three correct places show.
+
+**The weak step is Scout.** In 6 starts with Scout on 27 December, versions 2 and 3 and two runs from the live page, it wrote
+a usable rule 4 times. Once it ran out of replies without a rule. Once it used the exact voltages of the example as limits,
+and 1.14 V on this board was just outside them.
+
+**Limits:** one kind of mistake, one board, one model, one run for each correct place. The three correct places are in the
+same file as the mistake, which made Part B an odd test for the plain LLM. No hardware was tested, `dtbs_check` was not run, and
+no maintainer has seen the patch.

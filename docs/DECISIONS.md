@@ -100,3 +100,17 @@ after it. From now on, changes to the prompts could be influenced by it, so they
 - **Choice:** b, built from the same Linux commit. The kernel's `dtbs_check` is still missing, because one of its parts
   (`pylibfdt`) has no ready-made package for Windows.
 - **Accepted on purpose:** `checkpatch.pl` reports a missing `Signed-off-by`. Only a person may sign, so agents never add it.
+
+## 16. How long the model thinks
+
+- **Options:** (a) the default of the model, (b) `thinking_level` high for every agent.
+- **Choice:** b, after version 1 of [experiment 4](EXPERIMENTS.md#4-can-the-team-take-a-flagged-place-to-a-checked-patch) failed.
+- **Reason:** two agents had misread evidence that was in front of them. One run before and one after is too little to say how
+  much it helps.
+
+## 17. When an agent's answer counts
+
+- **Options:** (a) accept any answer, (b) refuse an answer if one source is wrong, (c) drop wrong sources and refuse the
+  answer only if no source beyond the flagged lines is left.
+- **Choice:** c. Two of the replies are kept for the answer and one correction.
+- **Reason:** with b, a right answer was lost to one badly written source. With a, an agent could make up its evidence.
