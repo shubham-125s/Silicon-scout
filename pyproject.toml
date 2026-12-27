@@ -9,6 +9,7 @@ dependencies = ["rdflib>=7", "pyyaml>=6", "mcp>=2", "langgraph>=1", "langgraph-c
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
+bedrock = ["langchain-openai>=1.8"]  # only for experiment 6
 
 [build-system]
 requires = ["hatchling"]

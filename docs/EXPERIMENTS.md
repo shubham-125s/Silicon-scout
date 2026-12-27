@@ -9,7 +9,8 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [2](#2-does-refusing-name-only-rules-make-scout-learn-causes) | Better rules if name rules are refused? | Part A: 3 to 7 usable of 15. Part B not run |
 | [3](#3-are-the-places-that-the-swap-rule-flags-in-current-linux-real-mistakes) | Are the 17 flagged places real? | All 17 likely. Not confirmed by a maintainer |
 | [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Yes in 2 of 3 runs (2 of 5 with earlier versions). A plain LLM found the edit 3 of 3 times, without evidence |
-| [5](#5-does-a-deadline-in-code-make-scout-more-reliable) | Does a deadline in code make Scout more reliable? | Planned |
+| [5](#5-does-a-deadline-in-code-make-scout-more-reliable) | Does a deadline in code make Scout more reliable? | Half done: 16 of 32 runs |
+| [6](#6-does-the-deadline-help-on-a-second-model) | Does the deadline help on a second model? | Planned |
 
 ## 0. Runs that were not planned here
 
@@ -413,3 +414,33 @@ case17 together. If the plain LLM does as well as new Scout, Scout's tools add n
 
 **Limits known before:** 8 runs are few, and a difference of 1 or 2 can be chance. `lemans-evk` was used to find the problem, so it
 is not an unseen board. The deadline may also force a poor first rule that Scout then keeps.
+
+### State on 27 December 2026: 16 of 32 runs
+
+Gemini's free limit of 500 requests a day stopped the runs. The first 16 were scored before the rest had run. Old Scout flags
+`lemans-evk` in 5 of 6 runs, new Scout in 5 of 5, the plain LLM in 3 of 5. This is no verdict yet. The plan stays the same.
+
+## 6. Does the deadline help on a second model?
+
+Planned on 27 December 2026, before any request to this model was sent from this project.
+
+**Why now:** experiment 5 is half done, and its first half is known to the person who wrote this plan. The missing runs are not
+done with another model, because then nobody could say whether the model or the deadline made the difference. This is a
+separate experiment with its own 32 runs.
+
+**The one difference from experiment 5:** the model is DeepSeek V3.2 through Amazon Bedrock. The prompts, tools, deadline, order
+of the runs and measures are the same. The thinking setting is a Gemini setting and is not sent.
+
+**Cost:** about 2.20 dollars, from the tokens of the first 16 runs and AWS's prices (0.62 and 1.85 dollars per million input and
+output tokens). No new run starts once 5 dollars are spent. This is the only part of the project that costs money.
+
+**Question:** does new Scout flag `lemans-evk.dts:1256` more often than old Scout on this model too?
+
+**Expected:** new Scout is at least as good as old Scout, and tests its first rule earlier. Old Scout may already obey the prompt on
+this model, and then the deadline changes nothing. A guess: new 6 or more of 8.
+
+**What would prove us wrong:** new is worse than old on case01, or on case07 and case17 together. If both are equal, the deadline is
+not shown to help here.
+
+**Limits known before:** as in experiment 5. Also, DeepSeek may be weaker or stronger at SPARQL, so its numbers must not be compared
+with Gemini's to judge the deadline.

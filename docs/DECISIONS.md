@@ -114,3 +114,11 @@ after it. From now on, changes to the prompts could be influenced by it, so they
   answer only if no source beyond the flagged lines is left.
 - **Choice:** c. Two of the replies are kept for the answer and one correction.
 - **Reason:** with b, a right answer was lost to one badly written source. With a, an agent could make up its evidence.
+
+## 18. A second model that costs money
+
+- **Options:** (a) wait for Gemini's daily limit, (b) finish experiment 5 on another model, (c) a separate experiment on another
+  model.
+- **Choice:** c, with DeepSeek V3.2 on Amazon Bedrock and a limit of 5 dollars, because the owner wanted a result the same day. Gemini
+  stays the default everywhere else.
+- **Reason:** b would mix two changes. The same model was used through Bedrock in an earlier project of the owner.

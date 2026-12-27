@@ -1,12 +1,15 @@
-"""Experiment 5: Scout with and without a deadline for its first rule, and a plain LLM that writes one rule.
+"""Experiments 5 and 6: Scout with and without a deadline for its first rule, and a plain LLM that writes one rule.
 
-    python -m siliconscout.evaluate_scout run                 # uses free Gemini requests; continues where it stopped
-    python -m siliconscout.evaluate_scout score ../linux      # uses no LLM
+    python -m siliconscout.evaluate_scout run gemini              # free requests; continues where it stopped
+    python -m siliconscout.evaluate_scout run bedrock             # costs money, stops at LIMIT dollars
+    python -m siliconscout.evaluate_scout score gemini ../linux   # uses no LLM
 """
 
 import argparse
 import asyncio
 import json
+import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -16,13 +19,15 @@ from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel
 
-from siliconscout.agents import MAX_STEPS, ROOT, SERVER, last_rule
+from siliconscout.agents import MAX_STEPS, ROOT, SERVER, last_rule, read_env
 from siliconscout.evaluate import HAND_WRITTEN, check_rules, read_runs
 from siliconscout.ontology import DTS
 from siliconscout.server import SCHEMA, depends_on_a_name, select
 from siliconscout.team import RULE_BY, THINKING, assemble, commit, new_folder, team_model
 
-RUNS = ROOT / "evaluation" / "scout_runs.jsonl"
+RUNS = {"gemini": ROOT / "evaluation" / "scout_runs.jsonl", "bedrock": ROOT / "evaluation" / "scout_runs_bedrock.jsonl"}
+PRICE = (0.62, 1.85)  # dollars per million input and output tokens, DeepSeek V3.2 in us-east-1, read 27 December 2026
+LIMIT = 5.0  # dollars for all Bedrock runs together
 MISTAKE = f"{DTS}/lemans-evk.dts:1256"
 PLAN = [(system, "case01", run) for run in range(1, 9) for system in ("old", "new", "plain LLM")]
 PLAN += [(system, case, run) for run in (1, 2) for case in ("case07", "case17") for system in ("old", "new")]
@@ -42,6 +47,32 @@ class Rule(BaseModel):
     sparql: str
 
 
+def bedrock():
+    """DeepSeek V3.2 through Amazon Bedrock, which AWS bills. Never the default: the rest of the project is free."""
+    read_env(ROOT / ".env")
+    if not os.environ.get("BEDROCK_API_KEY"):
+        sys.exit("No BEDROCK_API_KEY. Put BEDROCK_API_KEY=... in .env")
+    from langchain_openai import ChatOpenAI  # only needed here
+
+    name = "deepseek.v3.2"
+    url = os.environ.get("BEDROCK_BASE_URL", "https://bedrock-mantle.us-east-1.api.aws/v1")
+    return ChatOpenAI(model=name, base_url=url, api_key=os.environ["BEDROCK_API_KEY"], timeout=180, max_retries=4,
+                      max_tokens=8000, use_responses_api=False), name
+
+
+def dollars(rows: list[dict]) -> float:
+    return sum(row["tokens"].get(kind, 0) * price for row in rows
+               for kind, price in zip(("input_tokens", "output_tokens"), PRICE, strict=True)) / 1e6
+
+
+def next_runs(rows: list[dict], limit: float | None) -> list[tuple]:
+    """The runs of the plan that are missing, or none if the money is spent."""
+    if limit is not None and dollars(rows) >= limit:
+        return []
+    done = {(row["system"], row["case"], row["run"]) for row in rows}
+    return [planned for planned in PLAN if planned not in done]
+
+
 def first_rule(messages: list) -> int | None:
     """The reply in which Scout first tried a rule."""
     replies = [message for message in messages if isinstance(message, AIMessage)]
@@ -59,51 +90,56 @@ def places(rule: str) -> tuple[set[str], str]:
     return (set(), "depends on a name") if depends_on_a_name(rule) else (found, "")
 
 
-async def run() -> None:
-    model, name = team_model()
+async def run(provider: str) -> None:
+    model, name = bedrock() if provider == "bedrock" else team_model()
+    limit, thinking = (LIMIT, None) if provider == "bedrock" else (None, THINKING)
+    saved = RUNS[provider]
     async with Client(SERVER) as reader:
         parts = (await reader.call_tool("past_fixes", {})).content
         cases = {case["id"]: case for part in parts if (case := json.loads(part.text))}
-        for system, case, number in PLAN:
-            if any((r["system"], r["case"], r["run"]) == (system, case, number) for r in read_runs(RUNS)):
-                continue
+        while todo := next_runs(read_runs(saved), limit):
+            system, case, number = todo[0]
             row = {"system": system, "case": case, "run": number, "model": name, "commit": commit(),
                    "date": datetime.now().astimezone().isoformat(timespec="seconds")}
             if system == "plain LLM":
                 reply = await model.bind_tools([Rule]).ainvoke([SystemMessage(PLAIN), HumanMessage(json.dumps(cases[case]))])
                 rule = reply.tool_calls[0]["args"].get("sparql", "") if reply.tool_calls else ""
-                row |= {"settings": {"max_steps": 1, "thinking": THINKING}, "tokens": dict(reply.usage_metadata or {})}
+                row |= {"settings": {"max_steps": 1, "thinking": thinking}, "tokens": dict(reply.usage_metadata or {})}
             else:
                 rule_by = RULE_BY if system == "new" else None
                 folder = new_folder(f"{system}-{case}", ROOT / "build" / "scout_runs")
                 crew = await assemble(model, name, [reader], folder, InMemorySaver())
                 messages = await crew.learn(cases[case], rule_by)
                 rule, _ = last_rule(messages)
-                row |= {"settings": {"max_steps": MAX_STEPS, "thinking": THINKING, "rule_by": rule_by},
+                row |= {"settings": {"max_steps": MAX_STEPS, "thinking": thinking, "rule_by": rule_by},
                         "first_rule": first_rule(messages), "tokens": dict(crew.tokens), "records": folder.name}
-            with RUNS.open("a", encoding="utf-8", newline="\n") as file:
+            with saved.open("a", encoding="utf-8", newline="\n") as file:
                 file.write(json.dumps(row | {"rule": rule}) + "\n")
-            print(system, case, number, "first rule at reply", row.get("first_rule"), flush=True)
+            print(system, case, number, "first rule at reply", row.get("first_rule"),
+                  f"${dollars(read_runs(saved)):.2f}" if limit else "", flush=True)
 
 
-def score(linux: Path) -> None:
-    rows = read_runs(RUNS)
+def score(provider: str, linux: Path) -> None:
+    """Prints each run as soon as it is scored. Usable, as in experiment 2, is only measured where the plan asks for it."""
+    rows = read_runs(RUNS[provider])
     known, _ = places(HAND_WRITTEN)
-    usable = check_rules(linux, ROOT / "golden", [row | {"system": "siliconscout"} for row in rows])
-    for row, own in zip(rows, usable, strict=True):
+    for row in (row for row in rows if row["case"] == "case01"):
         found, problem = places(row["rule"])
-        print(row["system"], row["case"], row["run"], f"first rule {row.get('first_rule')}",
-              f"flags lemans-evk {MISTAKE in found}", f"known {len(found & known)}/{len(known)}", f"all {len(found)}",
-              own["verdict"], problem[:80], sep=" | ")
+        print(row["system"], row["run"], f"first rule {row.get('first_rule')}", f"flags lemans-evk {MISTAKE in found}",
+              f"known {len(found & known)}/{len(known)}", f"all {len(found)}", problem[:80], sep=" | ", flush=True)
+    others = [row | {"system": "siliconscout"} for row in rows if row["case"] != "case01"]
+    for row, own in zip([row for row in rows if row["case"] != "case01"], check_rules(linux, ROOT / "golden", others), strict=True):
+        print(row["system"], row["case"], row["run"], f"first rule {row.get('first_rule')}", own["verdict"], sep=" | ")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Experiment 5, see docs/EXPERIMENTS.md.")
+    parser = argparse.ArgumentParser(description="Experiments 5 and 6, see docs/EXPERIMENTS.md.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run")
-    commands.add_parser("score").add_argument("linux", type=Path)
+    for name in ("run", "score"):
+        commands.add_parser(name).add_argument("provider", choices=RUNS)
+    commands.choices["score"].add_argument("linux", type=Path)
     args = parser.parse_args()
-    asyncio.run(run()) if args.command == "run" else score(args.linux)
+    asyncio.run(run(args.provider)) if args.command == "run" else score(args.provider, args.linux)
 
 
 if __name__ == "__main__":
