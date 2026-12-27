@@ -9,6 +9,7 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [2](#2-does-refusing-name-only-rules-make-scout-learn-causes) | Better rules if name rules are refused? | Part A: 3 to 7 usable of 15. Part B not run |
 | [3](#3-are-the-places-that-the-swap-rule-flags-in-current-linux-real-mistakes) | Are the 17 flagged places real? | All 17 likely. Not confirmed by a maintainer |
 | [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Yes in 2 of 3 runs (2 of 5 with earlier versions). A plain LLM found the edit 3 of 3 times, without evidence |
+| [5](#5-does-a-deadline-in-code-make-scout-more-reliable) | Does a deadline in code make Scout more reliable? | Planned |
 
 ## 0. Runs that were not planned here
 
@@ -368,3 +369,47 @@ So "all checks passed" means that the edit is safe to look at, not that the mess
 
 A second run from the live page, after that change (code `3c8cc68`), passed all 9 checks with the right `Fixes:` line, on the
 first try. It is one run, so it does not show that the false sentence cannot come back.
+
+## 5. Does a deadline in code make Scout more reliable?
+
+Planned on 27 December 2026, before the change was built or run.
+
+**Why:** in experiment 4 Scout missed `lemans-evk` in 2 of 7 starts. The prompt asks for a first rule by the fourth reply.
+The records of these 7 starts, all with thinking set to high, show that this never happened:
+
+| First rule tested at reply | 5 | 7 | 8 | 9 | 10 | never |
+|---|---|---|---|---|---|---|
+| Starts | 1 | 1 | 1 | 1 | 2 | 1 |
+
+One miss is the start without a rule. The other tested its only rule at reply 9 and had no time to widen it. So both may have
+the same cause: too little time left.
+
+**Question:** if code enforces the deadline, does Scout's last rule flag the mistake on `lemans-evk` more often?
+
+**The one change:** from the fourth reply on, until a rule has run, Scout's other tool calls are not run, and it is told to
+test a rule. The prompt, the model, thinking and the limit of 10 replies stay the same. No hint about the mistake is added.
+
+**Runs:** old and new take turns, so that a change at Google hits both. Scout only, not the rest of the team.
+
+| Past fix | Old Scout | New Scout | Plain LLM |
+|---|---|---|---|
+| case01, the swap | 8 | 8 | 8 |
+| case07 | 2 | 2 | 0 |
+| case17 | 2 | 2 | 0 |
+
+case10 and case12 are left out, because they need a document that is not in Linux.
+
+**Measure for case01:** the last rule flags `lemans-evk.dts:1256`. Also reported: how many of the 17 places of experiment 3 it
+flags, how many places in all, and the reply of the first rule. **For case07 and case17:** usable, as in experiment 2.
+
+**Baselines:** the validator flags nothing here, as measured in experiment 4. The plain LLM gets the same past fix and the
+description of the graph, and writes one rule in one reply without tools. The short hand-written rule flags all 17.
+
+**Expected:** new 7 or 8 of 8, old 5 or 6 of 8. The plain LLM fewer than new Scout, because it cannot test its rule. On case07
+and case17 new is not worse than old.
+
+**What would prove us wrong:** new is not better than old on case01, or new is 5 or fewer of 8. Also: new is worse on case07 and
+case17 together. If the plain LLM does as well as new Scout, Scout's tools add nothing here, and this will be written that way.
+
+**Limits known before:** 8 runs are few, and a difference of 1 or 2 can be chance. `lemans-evk` was used to find the problem, so it
+is not an unseen board. The deadline may also force a poor first rule that Scout then keeps.
