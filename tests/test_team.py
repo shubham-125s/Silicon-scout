@@ -172,6 +172,27 @@ def test_scout_has_to_flag_the_chosen_place(play):
     assert play(place=FIRST_PORT)[0]["outcome"] == "stopped: the rule does not flag wrong.dts"
 
 
+LOOK = use("query_ontology", sparql="SELECT ?name WHERE { ?b a ss:Board ; ss:name ?name }")
+TRY = use("run_rule", sparql=RULE)
+
+
+def scout_results(model):
+    return [message.text for message in model.seen["Scout"][-1] if message.type == "tool"]
+
+
+def test_scout_has_to_test_a_rule_by_its_fourth_reply(play):
+    state, model = play(Scout=[LOOK] * 4 + [TRY, LOOK, AIMessage("done")])
+    read = ["were not run" not in text for text in scout_results(model)]
+    assert read == [True, True, True, False, True, True]  # it may look again once a rule has run
+    assert "run_rule now" not in model.seen["Scout"][2][0].text and "run_rule now" in model.seen["Scout"][3][0].text
+    assert state["outcome"] == "waiting for a person"
+
+
+def test_a_rule_that_does_not_run_does_not_end_the_deadline(play):
+    _, model = play(Scout=[LOOK] * 3 + [use("run_rule", sparql="SELECT"), LOOK, TRY, AIMessage("done")])
+    assert "were not run" in scout_results(model)[4]
+
+
 def test_no_flag_means_no_work(play):
     state, model = play(Scout=[AIMessage("I give up")])
     assert state["outcome"] == "stopped: the rule does not flag wrong.dts" and "Skeptic" not in model.seen
