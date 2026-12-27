@@ -51,3 +51,52 @@ after it. From now on, changes to the prompts could be influenced by it, so they
 - **Choice:** b.
 - **Reason:** a reader sees the problem, the results and the limits first. The diagrams are Mermaid and text, so they
   stay editable and need no image files.
+
+## 8. How agents get permission to use a tool (27 December 2026)
+
+- **Options:** (a) tell each agent in its prompt what it may do, (b) check every call in code, outside the agents.
+- **Choice:** b. `guard.py` sees every call before the tool does and answers allow, block or ask a person.
+- **Reason:** an agent can ignore its prompt, and text from a commit message could tell it to. The guard cannot be talked to.
+
+## 9. What a person approves
+
+- **Options:** (a) the run, (b) the exact patch text.
+- **Choice:** b. The approval holds the SHA-256 of the patch, and the guard compares it when the patch is saved.
+- **Reason:** with (a), a patch that changes after the click would still count as approved.
+
+## 10. Where changes are made
+
+- **Options:** (a) a branch in the Linux folder, (b) a copy of the board files for each run.
+- **Choice:** b. The Linux folder is only read. No tool can send anything anywhere.
+- **Reason:** nothing the agents do can harm the original, and deleting a run is deleting one folder.
+
+## 11. Which steps use an LLM
+
+- **Options:** (a) all of them, (b) only those that need judgement.
+- **Choice:** b. Scout, three investigators, Skeptic and Fixer use the LLM. The Tester and the decision to go on are code.
+- **Reason:** a check that an LLM could pass by arguing is not a check.
+
+## 12. How a run is recorded
+
+- **Options:** (a) our own log and a separate trace, (b) OpenTelemetry only, with the live page reading the same records.
+- **Choice:** b. Records are saved as JSON lines per run, and also sent to an OpenTelemetry collector if one is configured.
+- **Reason:** what the page shows cannot differ from what was recorded, and any OpenTelemetry viewer can read it.
+
+## 13. The live page
+
+- **Options:** (a) keep the "no web frontend" rule in `CLAUDE.md`, (b) one local page without a framework.
+- **Choice:** b, asked for by the owner. The rule in `CLAUDE.md` is changed to match.
+- **Reason:** a person has to see the evidence to approve a patch.
+
+## 14. Change history as a source
+
+- **Options:** (a) download two years of Linux history, (b) ask GitHub for the changes of one file and keep the answers.
+- **Choice:** b.
+- **Reason:** small and quick. Commits that are the answer of a `test` case are removed in code before an agent sees them.
+
+## 15. Checking the patch
+
+- **Options:** (a) our own checks only, (b) also the kernel's own compiler (`dtc`) and patch checker (`checkpatch.pl`).
+- **Choice:** b, built from the same Linux commit. The kernel's `dtbs_check` is still missing, because one of its parts
+  (`pylibfdt`) has no ready-made package for Windows.
+- **Accepted on purpose:** `checkpatch.pl` reports a missing `Signed-off-by`. Only a person may sign, so agents never add it.

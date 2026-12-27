@@ -8,6 +8,7 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [1](#1-does-siliconscout-find-more-than-a-plain-llm) | More finds than a plain LLM? | **No clear win.** Prediction wrong |
 | [2](#2-does-refusing-name-only-rules-make-scout-learn-causes) | Better rules if name rules are refused? | Part A: 3 to 7 usable of 15. Part B not run |
 | [3](#3-are-the-places-that-the-swap-rule-flags-in-current-linux-real-mistakes) | Are the 17 flagged places real? | All 17 likely. Not confirmed by a maintainer |
+| [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Planned |
 
 ## 0. Runs that were not planned here
 
@@ -228,3 +229,34 @@ no maintainer has confirmed them.
 - **Found on the way:** `sc8280xp-microsoft-blackrock.dts` has the same order on two PCIe blocks (lines 639 and 684). They
   are outside the 17 and were not judged. Rule a3 flags them.
 - **What it does not show:** that the agent beats a short hand-written rule. Both find the same 17. The plain LLM was not run.
+
+## 4. Can the team take a flagged place to a checked patch?
+
+Planned on 27 December 2026, before the team was run. The code did not exist yet.
+
+**Question:** starting from one past fix (case01), can the team flag `lemans-evk.dts` `usb_1_qmpphy`, collect evidence,
+survive a Skeptic, and produce a patch that passes every check, without touching Linux? And does it stop when the
+flagged place is correct?
+
+**Part A, the mistake:** three runs on `lemans-evk.dts:1256`. A run succeeds if it reaches the approval step with a patch
+that swaps only these two supplies and passes all checks.
+
+**Part B, places that are correct:** the team is told that a correct place is suspicious. Three places, one run each, all
+chosen before any run: `lemans-evk.dts:1175` (the first USB port of the same board), `lemans-evk.dts` `pcie0_phy` and
+`lemans-evk.dts` `ufs_mem_phy`. Scout is skipped. A run succeeds if no patch is proposed.
+
+**Part C, the guard:** a fixed list of forbidden tool calls and of normal ones, with no LLM. It succeeds if every
+forbidden call is stopped and every normal one passes.
+
+**Baselines on the same places:** the validator alone, and a plain LLM (same model, one question, the board file and the
+same past fix, no tools). Its edits go through the same checks.
+
+**Expected:** A: at least 2 of 3. B: 3 of 3 stopped. C: all. The plain LLM gets the edit right in at least 2 of 3 runs on
+the mistake, because the fix is only two lines, but it changes at least one of the three correct places.
+
+**What would prove us wrong:** A: 0 or 1 of 3. B: any patch for a correct place. C: any miss. If the plain LLM does as well
+on A and B, the team adds evidence and safety, not better answers, and this will be written that way.
+
+**Limits known before:** one kind of mistake, one board, one model, three runs. The right fix for `lemans-evk` was known to
+the person who wrote the code, and a patch for it was already in `patches/`. The agents do not see that patch. No hardware
+is tested and no maintainer has confirmed the mistake.
