@@ -289,3 +289,21 @@ tools and checks stay the same. The model is still free. The plain LLM gets the 
 
 **Expected:** the same as in the plan above. **New limit:** the change was made after seeing a failure on `lemans-evk`, so
 Part A is no longer a test on an unseen place.
+
+### Version 2: stopped after one run (27 December 2026, code `3186d39`)
+
+**Part A failed in run 1 again, for another reason.** Similar boards and the Skeptic were right this time. The Change
+history agent used all its replies for reading, and its only answer was refused because of one badly written source. With
+one investigator less, the run stopped with "too little evidence". The other runs were cut off by hand.
+
+### Version 3, planned before it was run
+
+**One change:** an agent no longer loses its answer to its form. Three small parts: the guard accepts the full path that the
+tools themselves return, the last two replies are kept for the answer, and a wrong source beside a right one is dropped
+instead of refusing the whole answer. Nothing about hardware was added to the skills.
+
+**Practice, not counted,** on two other flagged places without Scout: `qcs8550-rb5gen2` reached a patch that passes all
+checks, and `x1e80100-honor-magicbook-art-14.dts:1359` stopped with "too little evidence".
+
+**Expected:** the same as in the plan. Part A has now failed twice with earlier versions, and that counts when reading a
+success of this one.
