@@ -129,3 +129,11 @@ after it. From now on, changes to the prompts could be influenced by it, so they
 - **Choice:** b for now, and stop changing it.
 - **Reason:** neither change is shown to help or to harm. They remove runs that end without any rule, which are the least useful to a person. Each
   further change tried on the same few cases makes a lucky result more likely, so the next one needs past fixes that were not used yet.
+
+## 20. A public demo that replays one recorded run
+
+- **Options:** (a) host the live page with a model behind it, (b) a video, (c) a static page that plays back a saved run.
+- **Choice:** c, on GitHub Pages, as one plain HTML file.
+- **Reason:** it is free, needs no key and cannot be misused, and visitors can still open every step. The guard's answers are computed by
+  the real guard, and a test fails if they are out of date. The page says that it is a recording of a run that went well, and how many did not.
+  The edit and the patch message are held back until the patch has been sent.

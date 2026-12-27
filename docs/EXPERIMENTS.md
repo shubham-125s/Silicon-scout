@@ -538,3 +538,52 @@ voltage or count was changed. Commits after `88440d3` got new numbers. The runs 
 | `c90235e` | `af56075` |
 | `a3c9220` | `9f5af54` |
 | `f393ef8` | `3394854` |
+
+## Finding known mistakes, in detail
+
+15 known mistakes that the systems did not learn from. Each LLM system ran 3 times with `gemini-3.5-flash-lite` and the
+same five past fixes.
+
+```text
+Mistakes found, out of 15
+Validator (required supplies)                      0
+Hand-written swap rule    █████                    5
+Plain LLM, run 1          █████                    5
+Plain LLM, run 2          █████                    5
+Plain LLM, run 3          █████                    5
+SiliconScout, run 1       ████████                 8
+SiliconScout, run 2       █████                    5
+SiliconScout, run 3       █████                    5
+```
+
+| System | Swapped supplies | Other mistakes | All |
+|---|---|---|---|
+| Validator | 0 of 5 | 0 of 10 | 0 of 15 |
+| Hand-written swap rule | 5 of 5 | 0 of 10 | 5 of 15 |
+| Plain LLM, 3 runs | 4, 4, 4 of 5 | 1, 1, 1 of 10 | 5, 5, 5 of 15 |
+| SiliconScout, 3 runs | 5, 4, 5 of 5 | 3, 1, 0 of 10 | 8, 5, 5 of 15 |
+
+> **SiliconScout did not clearly beat a plain LLM.** We predicted that it would, and wrote down before the run what would
+> prove us wrong. That is what happened.
+
+**A likely reason:** 7 of its 15 rules depended on a name, such as one regulator's label, and 3 were missing. After such
+rules were refused, 7 of 15 new rules were usable on the cases they came from (checked by hand), against 3 before.
+Whether that finds more mistakes on new boards is not measured yet.
+
+Every case: [evaluation/results.md](../evaluation/results.md). Its later runs b1 to b3 are part of that second test. Two
+rules in b2 and b3 flag every 1.2 V regulator, so those two totals look too good.
+
+## Limits of these results
+
+- **The checks do not read prose.** In one run every check that ran passed, and the patch message still had a false sentence about an
+  older commit. This is why a person decides.
+- **Small test.** 15 cases and 3 runs are few, and five of the cases are the same kind of swap.
+- **Reviewed from summaries.** The owner approved all 20 cases from a summary of the Linux files, not from tests on real
+  hardware, and noted five as weak: four of the 15 and one of the five to learn from ([review.csv](../golden/review.csv)).
+- **Scoring quirks.** No system can find case18, so the most anyone can score is 14. case06 has two broken blocks but
+  counts as found when a system names only one, so its score is generous.
+- **Not a clean test.** The answers were seen while the scoring was built
+  ([decision 5](DECISIONS.md#5-test-answers-were-seen-while-building)).
+- **A prototype.** It learns power supply mistakes only, and a person has to check what it flags.
+- **The team, over all versions.** It finished 2 of 5 runs on the real mistake: two earlier versions failed once each. A run cost 158,000 to
+  364,000 tokens, against about 14,000 for the plain LLM.

@@ -1,34 +1,46 @@
 # SiliconScout
 
+**AI agents learn a wiring mistake from one Linux fix, find it on other Qualcomm boards, and prepare a checked patch.
+A person decides.**
+
 [![ci](https://github.com/shubham-125s/Silicon-scout/actions/workflows/ci.yml/badge.svg)](https://github.com/shubham-125s/Silicon-scout/actions/workflows/ci.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-**A team of agents learns a hardware description mistake from one Linux fix, finds it on another Qualcomm board, and
-prepares a checked patch. A person decides.**
+[![Animation of a real run: a rule scans 373 boards, agents investigate, checks run, a person decides](docs/banner.svg)](https://shubham-125s.github.io/Silicon-scout/)
+
+### [▶ Play the interactive demo](https://shubham-125s.github.io/Silicon-scout/)
+
+Replay a real run step by step, open any agent to read its evidence, make the final decision yourself, and try to break the
+guard. Nothing to install.
 
 Python · LangGraph · MCP · OpenTelemetry · RDF/OWL and SPARQL · Gemini · pytest · GitHub Actions
 
-![The live page: experiment 4, run 2 on lemans-evk](docs/live-page.png)
+## Highlights
 
-[The problem](#the-problem) · [How it works](#how-it-works) · [Patch team](#the-patch-team) · [Results](#results) ·
-[Found in current Linux](#found-in-current-linux) · [Quick start](#quick-start) · [Limits](#limits)
+- **A real find.** It flags 17 places in 8 board files of current Linux where two power supplies look swapped, each backed by evidence.
+- **From a flag to a patch.** The agents took one of them all the way to a patch that passes nine checks, Linux's own compiler and patch
+  checker among them.
+- **It knows when to stop.** Shown three correct places, the team left all three alone.
+- **Every claim has a source.** File, line or commit. Code sends an answer back if its source was never read.
+- **Agents cannot go around the rules.** A guard in plain code decides on every tool call of the patch team, and an approval counts
+  for exactly one patch.
+- **Everything can be replayed.** Each model call, tool call and decision is an OpenTelemetry record.
 
 ## The problem
 
 Linux describes each circuit board in a *device tree* file, which says which power supply feeds which part.
 A USB block needs a **low** voltage (about 0.88 V) on one input and a **higher** one (1.2 V) on the other.
-On many boards the two were swapped:
+On many boards the two were swapped. This is the accepted fix that the agents learn from
+([`c0ea3b633988`](https://github.com/torvalds/linux/commit/c0ea3b6339881c2a5fff0830557b1279d9681036)):
 
 ```diff
- &usb_1_qmpphy {
--	vdda-phy-supply = <&vreg_l1c>;   /* 1.14 V: too high for this input */
--	vdda-pll-supply = <&vreg_l7a>;   /* 0.72 V */
-+	vdda-phy-supply = <&vreg_l7a>;   /* 0.72 V */
-+	vdda-pll-supply = <&vreg_l1c>;   /* 1.14 V */
- };
+-	vdda-phy-supply = <&vreg_l3e_1p2>;    /* 1.2 V: too high for this input */
+-	vdda-pll-supply = <&vreg_l3f_0p88>;   /* 0.88 V */
++	vdda-phy-supply = <&vreg_l3f_0p88>;   /* 0.88 V */
++	vdda-pll-supply = <&vreg_l3e_1p2>;    /* 1.2 V */
 ```
 
-The wrong version is still valid and compiles, so the mistake is easy to miss and to copy to the next board.
+The wrong version still compiles, so the mistake is easy to miss and to copy to the next board.
 
 ## How it works
 
@@ -43,12 +55,11 @@ flowchart LR
     T --> P["A person<br/>approves or rejects"]
 ```
 
-1. **Read the boards.** Every supply and voltage goes into one graph, with the file and line it came from.
+1. **Read the boards.** 373 boards become one graph of 399,689 facts. Each supply keeps the file and line it came from.
 2. **Learn.** Scout reads one fixed mistake and writes a rule as a SPARQL query. The rule runs on every board.
 3. **Investigate.** Three agents work at the same time, each with its own source.
 4. **Doubt.** The Skeptic tries to prove that the flagged place is correct. If it can, the run stops.
-5. **Fix and test.** The Fixer edits a copy of the board file. Nine checks run without an LLM, Linux's own compiler and patch
-   checker among them.
+5. **Fix and test.** The Fixer edits a copy of the board file. Nine checks run without an LLM.
 6. **Decide.** Nothing is saved as a finished patch before a person approves exactly that patch. **Nothing is ever sent to Linux.**
 
 ### The patch team
@@ -60,65 +71,26 @@ flowchart LR
 | Data sources | Board files, binding rules, change history on GitHub, past fixes | |
 | Skills | One `SKILL.md` for each agent of the patch team that uses an LLM | `skills/` |
 | Guard | Allows, blocks or holds every tool call. The approval is tied to the SHA-256 of the patch | `guard.py` |
-| Observability | OpenTelemetry records of every model call, tool call and decision, and a page that replays them | `telemetry.py`, `live.py` |
+| Observability | OpenTelemetry records of every model call, tool call and decision, and pages that replay them | `telemetry.py`, `live.py`, `demo.py` |
 | Evals | Written predictions, two baselines, failed runs kept | [experiments](docs/EXPERIMENTS.md) |
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Results
 
-### From a flagged place to a patch
+One board, `gemini-3.5-flash-lite` (a small, free model). Three runs on the mistake, and one on each correct place:
 
-One board (`lemans-evk`), `gemini-3.5-flash-lite`, 27 December 2026:
-
-| | Team | Plain LLM, one question |
+| | SiliconScout's team | Plain LLM, one question |
 |---|---|---|
-| The mistake | Patch that passes all 9 checks in **2 of 3** runs | Right two lines in **3 of 3** runs |
-| Three correct places | Stopped **3 of 3** times | Changed the real mistake instead, 3 of 3 times |
-| Evidence | File, line and commit for each claim | None, and voltages copied from the example |
-| Tokens, on the mistake | 158,000 to 364,000 | About 14,000 |
+| Three correct places | **Left alone, 3 of 3** | Ignored the question and edited another part, 3 of 3 |
+| The real mistake | Patch that passes all nine checks, 2 of 3 | Right two lines, 3 of 3 |
+| Evidence | File, line and commit for each claim | None |
 
-> **The team adds evidence and safety, not better answers.** A plain LLM finds this two-line edit for about a twentieth of the
-> tokens. Two earlier versions of the team failed once each on the same place, so over all versions it is 2 of 5.
+**What the team adds is evidence and safety.** For an easy two-line edit, a plain LLM is cheaper and just as good. On 15 past mistakes
+SiliconScout found 8, 5 and 5 in three runs, and the plain LLM 5, 5 and 5, which is no clear win on such a small test.
 
-Scout is the weak step: it does not always write a usable rule. Two changes to it were tested on a second model, DeepSeek V3.2, and did
-not make it more reliable: 3, 4 and 3 of 8 runs found the board ([experiments 6 and 7](docs/EXPERIMENTS.md#6-does-the-deadline-help-on-a-second-model)).
-Those tests cost about 2 dollars. Everything else runs on a free model. Details and failures:
-[experiment 4](docs/EXPERIMENTS.md#4-can-the-team-take-a-flagged-place-to-a-checked-patch).
-
-### Finding known mistakes
-
-15 known mistakes that the systems did not learn from. Each LLM system ran 3 times with `gemini-3.5-flash-lite` and the
-same five past fixes.
-
-```text
-Mistakes found, out of 15
-Validator (required supplies)                      0
-Hand-written swap rule    █████                    5
-Plain LLM, run 1          █████                    5
-Plain LLM, run 2          █████                    5
-Plain LLM, run 3          █████                    5
-SiliconScout, run 1       ████████                 8
-SiliconScout, run 2       █████                    5
-SiliconScout, run 3       █████                    5
-```
-
-| System | Swapped supplies | Other mistakes | All |
-|---|---|---|---|
-| Validator | 0 of 5 | 0 of 10 | 0 of 15 |
-| Hand-written swap rule | 5 of 5 | 0 of 10 | 5 of 15 |
-| Plain LLM, 3 runs | 4, 4, 4 of 5 | 1, 1, 1 of 10 | 5, 5, 5 of 15 |
-| SiliconScout, 3 runs | 5, 4, 5 of 5 | 3, 1, 0 of 10 | 8, 5, 5 of 15 |
-
-> **SiliconScout did not clearly beat a plain LLM.** We predicted that it would, and wrote down before the run what would
-> prove us wrong. That is what happened.
-
-**A likely reason:** 7 of its 15 rules depended on a name, such as one regulator's label, and 3 were missing. After such
-rules were refused, 7 of 15 new rules were usable on the cases they came from (checked by hand), against 3 before.
-Whether that finds more mistakes on new boards is not measured yet.
-
-Every case: [evaluation/results.md](evaluation/results.md). Its later runs b1 to b3 are part of that second test. Two
-rules in b2 and b3 flag every 1.2 V regulator, so those two totals look too good.
+I wrote down each prediction before its experiment and kept the runs that failed. That is how I know which part to improve next: Scout,
+which does not always write a usable rule. All seven experiments: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 
 ## Found in current Linux
 
@@ -200,20 +172,12 @@ public Linux data. Without `GEMINI_MODEL` they use `gemini-3.8-flash`, which all
 | `golden/` | 20 power supply mistakes from real Linux commits: 5 to learn from, 15 to score on |
 | `evaluation/` | Saved LLM answers and the results table |
 | `tests/` | pytest tests |
-| `docs/` | [Architecture](docs/ARCHITECTURE.md), [experiments](docs/EXPERIMENTS.md), [design decisions](docs/DECISIONS.md) |
+| `docs/` | The [demo page](docs/index.html), [architecture](docs/ARCHITECTURE.md), [experiments](docs/EXPERIMENTS.md), [design decisions](docs/DECISIONS.md) |
 
 ## Limits
 
-- **The checks do not read prose.** In one run every check that ran passed, and the patch message still had a false sentence about an
-  older commit. This is why a person decides.
-- **Small test.** 15 cases and 3 runs are few, and five of the cases are the same kind of swap.
-- **Reviewed from summaries.** The owner approved all 20 cases from a summary of the Linux files, not from tests on real
-  hardware, and noted five as weak: four of the 15 and one of the five to learn from (`golden/review.csv`).
-- **Scoring quirks.** No system can find case18, so the most anyone can score is 14. case06 has two broken blocks but
-  counts as found when a system names only one, so its score is generous.
-- **Not a clean test.** The answers were seen while the scoring was built
-  ([decision 5](docs/DECISIONS.md#5-test-answers-were-seen-while-building)).
-- **A prototype.** It learns power supply mistakes only, and a person has to check what it flags.
+It is a prototype that learns power supply mistakes only, tested on small samples and not on real hardware. A person has to check what it
+flags. The full list is in [the limits of these results](docs/EXPERIMENTS.md#limits-of-these-results).
 
 ## Licence
 

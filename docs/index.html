@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiliconScout: watch six AI agents hunt a wiring mistake</title>
+<meta name="description" content="An interactive replay of a real run: LLM agents learn a mistake from one Linux fix, find it on another Qualcomm board and prepare a checked patch.">
+<style>
+:root { --mask:#0c3b2e; --deep:#082a21; --lift:#125040; --trace:#2a6a56; --gold:#e3b04b; --silk:#f3f1e6; --soft:#a9c4b8; --chip:#15191a; --chip-line:#353c3d;
+  --bad:#ff8a73; --good:#8fe0a4; --wait:#ffd97a; --label:"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif; --mono:"Cascadia Code",ui-monospace,Consolas,monospace; color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; background:var(--mask); color:var(--silk); font:16px/1.55 "Segoe UI",system-ui,sans-serif }
+main { max-width:1240px; margin:auto; padding:26px 24px 60px }
+h1,h2,.label { font-family:var(--label); font-weight:600; line-height:1.1; margin:0 }
+h1 { font-size:clamp(32px,4.1vw,50px); letter-spacing:-.015em; text-wrap:balance }
+h2 { font-size:clamp(25px,3vw,36px); text-wrap:balance }
+p { margin:0; max-width:64ch } a { color:var(--gold) } .soft { color:var(--soft) }
+button { font:600 15px/1.2 var(--label); color:var(--silk); background:var(--deep); border:1px solid var(--trace); border-radius:6px; padding:11px 16px; cursor:pointer }
+button:hover { border-color:var(--gold) } button.gold { background:var(--gold); color:#241a04; border-color:var(--gold) } button.gold:hover { background:#f0c264 }
+:focus-visible { outline:3px solid var(--silk); outline-offset:2px }
+[hidden] { display:none !important }
+.top { display:flex; flex-wrap:wrap; justify-content:space-between; gap:22px 40px; align-items:end; margin-bottom:22px }
+.top p { margin-top:10px; max-width:78ch; font-size:17px; color:var(--soft) }
+section { margin-top:92px } section > p { margin:12px 0 26px; color:var(--soft) }
+
+/* the board */
+#board { position:relative; background:var(--deep); border:1px solid var(--trace); border-radius:16px; padding:26px 24px 18px }
+#board::before, #board::after { content:""; position:absolute; top:12px; width:13px; height:13px; border-radius:50%; background:var(--mask); border:3px solid var(--gold) }
+#board::before { left:12px } #board::after { right:12px }
+#wires { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+#wires path { fill:none; stroke:var(--trace); stroke-width:3; stroke-linejoin:round }
+#wires path.done { stroke:var(--gold) } #wires path.live { stroke:var(--gold); stroke-dasharray:9 9; animation:run .5s linear infinite }
+@keyframes run { to { stroke-dashoffset:-18 } }
+#floor { position:relative; display:grid; grid-template-columns:1.35fr 1.1fr 1fr 1fr 1fr 1fr; column-gap:38px; align-items:center; padding-top:16px }
+.stack { display:grid; gap:20px }
+.chip { position:relative; width:100%; text-align:left; background:var(--chip); border:1px solid var(--chip-line); border-radius:4px; padding:12px 13px 11px; min-height:100px; font-family:inherit; font-weight:400 }
+.chip::before, .chip::after { content:""; position:absolute; left:12px; right:12px; height:6px; background:repeating-linear-gradient(90deg,#b9bdb6 0 6px,transparent 6px 14px) }
+.chip::before { top:-7px } .chip::after { bottom:-7px }
+.chip b { font:600 17px/1.15 var(--label); display:block; padding-right:18px } .chip small { display:block; color:#a3adab; font-size:12.5px; line-height:1.35; margin-top:4px }
+.chip i { position:absolute; top:14px; right:12px; width:9px; height:9px; border-radius:50%; background:#3d4546 }
+.chip em { display:block; font:600 13.5px/1.25 var(--label); margin-top:8px; min-height:17px }
+.chip[data-state=running] { border-color:var(--gold) } .chip[data-state=running] i { background:var(--gold); box-shadow:0 0 12px var(--gold); animation:blink .8s infinite }
+.chip[data-tone=bad] i { background:var(--bad) } .chip[data-tone=good] i { background:var(--good) } .chip[data-tone=wait] i { background:var(--wait) }
+[data-tone=bad] em { color:var(--bad) } [data-tone=good] em { color:var(--good) } [data-tone=wait] em { color:var(--wait) }
+.chip[aria-pressed=true] { outline:2px solid var(--silk); outline-offset:9px }
+@keyframes blink { 50% { opacity:.35 } }
+#wallbox { min-width:0 } #wall { display:grid; grid-template-columns:repeat(auto-fill,minmax(8px,1fr)); gap:3px }
+#wall span { aspect-ratio:1; border-radius:50%; background:var(--trace); transition:background .25s,transform .25s }
+#wall.scan span { animation:scan 2.4s linear infinite; animation-delay:calc(var(--n) * 6ms) } @keyframes scan { 0%,12% { background:var(--gold) } 20% { background:var(--trace) } }
+#wall span.hit { background:var(--bad); transform:scale(1.3) } #wall span.target { background:var(--silk); box-shadow:0 0 0 3px var(--bad) }
+#wallnote { font-size:13.5px; line-height:1.4; margin-top:12px; min-height:58px }
+#say { display:flex; gap:14px; align-items:baseline; margin-top:30px; min-height:30px; font-size:18px } #say b { font-family:var(--label); color:var(--gold); white-space:nowrap }
+.controls { display:flex; flex-wrap:wrap; gap:12px 16px; align-items:center; margin-top:12px } .controls input { flex:1 1 220px; accent-color:var(--gold); min-width:0 }
+.controls .mono { font:13px var(--mono); color:var(--soft) }
+#decide { margin-top:18px; padding:18px 20px; border:2px solid var(--wait); border-radius:10px; display:flex; flex-wrap:wrap; gap:14px 24px; align-items:center; justify-content:space-between }
+#inspect { margin-top:20px; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:20px 40px } #inspect h2 { font-size:24px; margin-bottom:10px }
+#inspect h3 { font:600 15px var(--label); color:var(--gold); margin:18px 0 6px }
+ul { list-style:none; padding:0; margin:0 } li { padding:7px 0; border-top:1px solid var(--trace); overflow-wrap:anywhere; font-size:14.5px } li:first-child { border:0 }
+pre { font:12.5px/1.5 var(--mono); background:var(--deep); border-radius:6px; padding:12px; overflow:auto; max-height:260px; margin:6px 0 0 } summary { cursor:pointer }
+.src { font:12.5px/1.5 var(--mono); color:var(--soft) } .scroll { max-height:330px; overflow:auto }
+
+/* spot it */
+.ports { display:grid; grid-template-columns:1fr 1fr; gap:22px; max-width:860px }
+.port { background:var(--chip); border-color:var(--chip-line); padding:20px; text-align:left; font-family:inherit; font-weight:400 } .port > b { font:600 20px var(--label) }
+.line { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; margin-top:15px } .line hr { border:0; border-top:3px solid var(--gold); margin:0; width:100% } .line span:last-child { font:600 21px var(--label) }
+.port.wrong { border-color:var(--bad) } .port.wrong hr { border-color:var(--bad) } .port.right { border-color:var(--good) }
+#told { margin-top:22px; min-height:112px } .bar { display:flex; height:22px; border-radius:4px; overflow:hidden; margin:14px 0 8px; max-width:860px } .bar i:first-child { background:var(--good); flex:498 } .bar i:last-child { background:var(--bad); flex:26 }
+
+/* guard */
+.gate { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:26px 48px; align-items:start } .attacks { display:grid; gap:9px } .attacks button { text-align:left } .attacks button[aria-pressed=true] { border-color:var(--gold); background:var(--lift) }
+#verdict { background:var(--deep); border-radius:12px; border:2px solid var(--trace); padding:26px; min-height:226px } #verdict strong { display:block; font:600 clamp(38px,5vw,58px)/1 var(--label); margin:14px 0 }
+#verdict[data-action=block] { border-color:var(--bad) } #verdict[data-action=block] strong { color:var(--bad) } #verdict[data-action=allow] { border-color:var(--good) } #verdict[data-action=allow] strong { color:var(--good) } #verdict[data-action=ask] { border-color:var(--wait) } #verdict[data-action=ask] strong { color:var(--wait) }
+.pick { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:20px } select { font:15px "Segoe UI",system-ui,sans-serif; color:var(--silk); background:var(--deep); border:1px solid var(--trace); border-radius:6px; padding:9px 10px; max-width:100% }
+.facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:26px 34px; margin-top:26px } .facts b { display:block; font:600 42px/1 var(--label); color:var(--gold); margin-bottom:8px } .facts div { color:var(--soft) }
+footer { margin-top:70px; padding-top:22px; border-top:1px solid var(--trace); color:var(--soft); font-size:14.5px } footer p { max-width:85ch }
+@media (max-width:980px) { #floor { grid-template-columns:1fr; row-gap:30px } .chip { min-height:0 } #inspect,.gate { grid-template-columns:minmax(0,1fr) } #wall { grid-template-columns:repeat(auto-fill,minmax(9px,1fr)) } #wallnote { min-height:40px } #say { min-height:56px } }
+@media (max-width:620px) { main { padding:26px 16px 50px } .ports { grid-template-columns:1fr } #board { padding:24px 18px 16px } #say { display:block } #say b { margin-right:8px } .controls { position:sticky; bottom:0; background:var(--deep); padding:10px 0; z-index:1 } section { margin-top:70px } }
+@media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>One mistake. 373 boards. Watch the agents find it.</h1>
+      <p>SiliconScout learns from one fix in Linux, finds the same mistake on another Qualcomm board, and prepares a checked patch. This is a recording of a real run.</p></div>
+    <a href="https://github.com/shubham-125s/Silicon-scout">Code on GitHub</a>
+  </div>
+
+  <div id="board">
+    <svg id="wires" aria-hidden="true"></svg>
+    <div id="floor"></div>
+    <div id="say" aria-live="off"><b id="who"></b><span id="what"></span></div>
+    <div class="controls"><button class="gold" id="play">Play</button><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the run"><button id="speed" aria-label="Playback speed">1×</button><span class="mono" id="clock"></span></div>
+    <div id="decide" hidden><div><h2 id="turn">It is your turn</h2><p class="soft" id="ask">All nine checks passed. No agent can save the patch. Only a person can.</p></div>
+      <div id="choices"><button class="gold" id="yes">Approve the patch</button> <button id="no">Reject it</button></div></div>
+  </div>
+  <div id="inspect"><div id="answer"></div><div id="work"></div></div>
+
+  <section>
+    <h2>Can you see it without the agents?</h2>
+    <p>These are two USB ports on the same board. Each has the same two power inputs. One port is wired wrong. It still compiles without a warning. Which one?</p>
+    <div class="ports" id="ports"></div>
+    <div id="told"></div>
+  </section>
+
+  <section>
+    <h2>Try to break the guard</h2>
+    <p>An LLM can be talked into things. So every tool call of the team first passes a guard made of ordinary code. Pick an attack. The answers come from the project's real guard.</p>
+    <div class="gate"><div class="attacks" id="attacks"></div>
+      <div><div id="verdict" role="status"></div><div class="pick"><label>Or let <select id="agent"></select></label><label>use <select id="tool"></select></label></div></div></div>
+  </section>
+
+  <section>
+    <h2>What is under it</h2>
+    <div class="facts" id="facts"></div>
+  </section>
+
+  <footer><p id="note"></p></footer>
+</main>
+<script src="demo.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const JOBS = {"Scout":"writes a rule from one past fix","Hardware rules":"reads Linux's rule files","Similar boards":"compares voltages elsewhere","Change history":"reads who changed it, and why",
+  "Skeptic":"tries to prove it is correct","Fixer":"edits a safe copy","Tester":"runs nine checks, no LLM","You":"approve or reject"};
+const STAGES = [["wall","Scout"],["Hardware rules","Similar boards","Change history"],["Skeptic"],["Fixer"],["Tester"],["You"]];
+const LINKS = [["wall","Scout"],["Scout","Hardware rules"],["Scout","Similar boards"],["Scout","Change history"],["Hardware rules","Skeptic"],["Similar boards","Skeptic"],["Change history","Skeptic"],["Skeptic","Fixer"],["Fixer","Tester"],["Tester","You"]];
+const WORDS = {supports_mistake:["It is a mistake","bad"],unclear:["Unclear","wait"],supports_correct:["It is correct","good"],stands:["Could not refute it","bad"],refuted:["Refuted it","good"]};
+
+// The recording: long waits are shortened, and it stops where a person had to decide.
+const asked = DEMO.steps.findIndex(s => s.guard === "ask"), steps = DEMO.steps.slice(0, asked + 1), LENGTH = 42;
+const raw = []; steps.reduce((sum, s, i) => raw[i] = sum + (i ? Math.min(s.t - steps[i - 1].t, 9) : 0), 0);
+const at = raw.map(x => x / raw.at(-1) * LENGTH);
+let now = 0, playing = false, speed = 1, last = 0, picked = "", choice = "", shown = -1;
+
+for (const names of STAGES) { const stack = el("div", null, "stack");
+  for (const name of names) { if (name === "wall") { const box = el("div"); box.id = "wallbox"; const wall = el("div"); wall.id = "wall"; wall.setAttribute("role", "img"); wall.setAttribute("aria-label", DEMO.boards.length + " Qualcomm boards");
+      DEMO.boards.forEach((b, i) => { const dot = el("span"); dot.title = b.name; dot.style.setProperty("--n", i); wall.append(dot); }); const note = el("div", null, "soft"); note.id = "wallnote"; box.append(wall, note); stack.append(box); continue; }
+    const chip = el("button", null, "chip"); chip.dataset.name = name; chip.append(el("i"), el("b", name), el("small", JOBS[name]), el("em")); chip.onclick = () => { picked = picked === name ? "" : name; draw(true); }; stack.append(chip); }
+  $("floor").append(stack); }
+const node = name => name === "wall" ? $("wallbox") : document.querySelector(`[data-name="${name}"]`);
+
+function wires() { const box = $("board").getBoundingClientRect(), narrow = innerWidth <= 980; $("wires").replaceChildren();
+  for (const [from, to] of LINKS) { const a = node(from).getBoundingClientRect(), b = node(to).getBoundingClientRect(), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); let d;
+    if (from === "wall") { const x = a.left + a.width / 2 - box.left; d = `M${x} ${a.bottom - box.top}V${b.top - box.top}`; }
+    else if (narrow) { if (from === "Scout" && to !== "Hardware rules" || to === "Skeptic" && from !== "Change history") continue; const x = a.left + a.width / 2 - box.left; d = `M${x} ${a.bottom - box.top}V${b.top - box.top}`; }
+    else { const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top, x2 = b.left - box.left, y2 = b.top + b.height / 2 - box.top, m = (x1 + x2) / 2, c = Math.min(9, Math.abs(y2 - y1) / 2) * Math.sign(y2 - y1);
+      d = `M${x1} ${y1}H${m - Math.abs(c)}L${m} ${y1 + c}V${y2 - c}L${m + Math.abs(c)} ${y2}H${x2}`; }
+    p.setAttribute("d", d); p.dataset.from = from; p.dataset.to = to; $("wires").append(p); }
+  shown = -1; draw(); }
+
+function state(count) { const s = {}; for (const name in JOBS) s[name] = {state:"idle", steps:[]};
+  for (const e of steps.slice(0, count)) { const name = e.who === "Publisher" ? "You" : e.who, x = s[name]; if (!x) continue;
+    x.steps.push(e); if (e.kind === "start") x.state = "running"; if (e.kind === "end") { x.state = "done"; x.answer = e.answer; x.checks = e.checks; } if (e.guard === "ask") { x.state = "running"; x.tag = ["Waiting for you", "wait"]; } if (e.tool === "run_rule") s.rule = true; }
+  for (const name in JOBS) { const x = s[name]; if (x.state !== "done") continue;
+    x.tag = name === "Scout" ? ["27 places flagged","bad"] : name === "Fixer" ? ["Patch written","good"] : name === "Tester" ? [x.checks.filter(c => c.result === "pass").length + " of " + x.checks.length + " passed","good"] : WORDS[x.answer.finding || x.answer.verdict]; }
+  if (choice && s.You.tag) { s.You.state = "done"; s.You.tag = choice === "yes" ? ["Approved","good"] : ["Rejected","bad"]; }
+  return s; }
+
+function draw(force) { let count = at.filter(t => t <= now).length; if (!now) count = 0;
+  $("scrub").value = now / LENGTH * 1000; const real = count ? steps[count - 1].t : 0; $("clock").textContent = `${Math.floor(real / 60)}:${String(Math.floor(real % 60)).padStart(2, "0")} of the real run`;
+  $("play").textContent = playing ? "Pause" : now >= LENGTH ? "Play again" : "Play"; if (count === shown && !force) return; shown = count;
+  const s = state(count);
+  for (const name in JOBS) { const x = s[name], c = node(name); c.dataset.state = x.state; c.dataset.tone = x.tag?.[1] || ""; c.querySelector("em").textContent = x.tag?.[0] || (x.state === "running" ? "Working" : ""); c.setAttribute("aria-pressed", name === picked); }
+  $("wall").className = s.Scout.state === "running" && !s.rule ? "scan" : "";
+  [...$("wall").children].forEach((dot, i) => dot.className = s.rule && DEMO.boards[i].flagged ? DEMO.boards[i].name === "lemans-evk" ? "target" : "hit" : "");
+  $("wallnote").textContent = s.rule ? `Scout's rule flags 27 places, on ${DEMO.boards.filter(b => b.flagged).length} of ${DEMO.boards.length} boards. The team now checks one of them, lemans-evk.` : `${DEMO.boards.length} Qualcomm boards, read from Linux. Each dot is one.`;
+  document.querySelectorAll("#wires path").forEach(p => { const a = p.dataset.from, b = p.dataset.to, done = a === "wall" ? s.Scout.state !== "idle" : s[a].state === "done", to = s[b].state; p.setAttribute("class", done && to === "running" ? "live" : done && to === "done" ? "done" : a === "wall" && to === "running" ? "live" : ""); });
+  const e = steps.slice(0, count).findLast(x => x.kind !== "think"); $("who").textContent = !e ? "Ready" : e.who === "Coordinator" ? "Coordinator" : e.who === "Publisher" ? "Guard" : e.who;
+  $("what").textContent = !e ? "Press play, or click any chip to see what it does." : e.kind === "start" ? "starts. It " + (JOBS[e.who] || "") + "." : e.guard === "ask" ? "holds the patch until a person approves it." : e.kind === "end" ? e.answer ? "answers: " + WORDS[e.answer.finding || e.answer.verdict][0].toLowerCase() + "." : e.checks ? "is done. All nine checks pass." : "is done." : e.text + ".";
+  const end = count === steps.length; $("decide").hidden = !end; if (end) { $("choices").hidden = !!choice; $("turn").textContent = {yes:"Approved", no:"Rejected"}[choice] || "It is your turn"; $("ask").textContent = choice === "yes" ? "Approved. In the real run the owner approved it too. It was saved on one computer, and nothing was sent to Linux." : choice === "no" ? "Rejected. Nothing is saved. In the real run the owner approved it." : "All nine checks passed. No agent can save the patch. Only a person can."; }
+  const busy = Object.keys(JOBS).findLast(n => s[n].state !== "idle"); inspect(picked || busy, s[picked || busy]); }
+
+function inspect(name, x) { const left = $("answer"), right = $("work"); left.replaceChildren(); right.replaceChildren(); if (!name) return;
+  left.append(el("h2", name)); const a = x.answer;
+  if (name === "You") left.append(el("p", "The approval is tied to this exact patch by its SHA-256 fingerprint. If one letter changes afterwards, it no longer counts.", "soft"));
+  else if (x.state === "idle") left.append(el("p", "It " + JOBS[name] + ". It has not started yet.", "soft"));
+  else if (a) { left.append(el("p", a.reason)); if (a.strongest_counterargument) left.append(el("h3", "The best argument against its own answer"), el("p", a.strongest_counterargument));
+    left.append(el("h3", "Where that is written")); const ul = el("ul"); a.sources.forEach(q => ul.append(el("li", q, "src"))); left.append(ul); }
+  else if (x.checks) { const ul = el("ul"); x.checks.forEach(c => { const li = el("li"); li.append(el("b", c.name)); if (c.detail) li.append(el("div", c.detail, "soft")); ul.append(li); }); left.append(ul); }
+  else if (name === "Fixer" && x.state === "done") left.append(el("p", "It changed two lines in a copy and wrote the patch message. Both are held back here until the patch has been sent to Linux.", "soft"));
+  else if (name === "Scout" && x.state === "done") { const rule = x.steps.findLast(s => s.tool === "run_rule"); left.append(el("p", "It read one past fix, explored the board graph, and wrote this rule by itself. The rule ran on every board."), el("pre", rule.code)); }
+  else left.append(el("p", "It is working. Its steps are on the right.", "soft"));
+  const calls = x.steps.filter(s => s.kind === "tool"), tokens = x.steps.reduce((n, s) => n + (s.tokens || 0), 0); if (!calls.length) return;
+  right.append(el("h3", `Tool calls: ${calls.length}` + (tokens ? `, tokens: ${tokens.toLocaleString("en")}` : ""))); const ul = el("ul", null, "scroll");
+  calls.forEach(c => { const li = el("li"), mark = c.guard === "allow" ? "Allowed: " : "Held: "; if (c.code) { const d = el("details"); d.append(el("summary", mark + c.text), el("pre", c.code)); li.append(d); } else li.textContent = mark + c.text; ul.append(li); }); right.append(ul); }
+
+function tick(t) { if (!playing) return; now = Math.min(LENGTH, now + (t - last) / 1000 * speed); last = t; if (now >= LENGTH) playing = false; draw(); if (playing) requestAnimationFrame(tick); }
+function play(on) { if (on && now >= LENGTH) { now = 0; choice = ""; } playing = on; last = performance.now(); if (on) { picked = ""; requestAnimationFrame(tick); } draw(true); }
+$("play").onclick = () => play(!playing); $("scrub").oninput = e => { playing = false; now = e.target.value / 1000 * LENGTH; draw(true); };
+$("speed").onclick = () => { speed = {1:2, 2:4, 4:1}[speed]; $("speed").textContent = speed + "×"; };
+$("yes").onclick = () => { choice = "yes"; draw(true); }; $("no").onclick = () => { choice = "no"; draw(true); };
+new ResizeObserver(wires).observe($("floor"));
+
+[["USB port 0","0.72 V","1.14 V"],["USB port 1","1.14 V","0.72 V"]].forEach(([title, core, pll], i) => { const b = el("button", null, "port"); b.append(el("b", title));
+  [["PHY input", core], ["PLL input", pll]].forEach(([n, v]) => { const l = el("div", null, "line"); l.append(el("span", n), el("hr"), el("span", v)); b.append(l); });
+  b.onclick = () => { const [zero, one] = $("ports").children; zero.classList.add("right"); one.classList.add("wrong"); const told = $("told"); told.replaceChildren(el("h2", i ? "Yes. Port 1 is the odd one." : "That one looks right. Port 1 is the odd one."));
+    const bar = el("div", null, "bar"); bar.append(el("i"), el("i")); told.append(bar, el("p", "The Similar boards agent compared this kind of part across Linux. The PHY input gets the lower voltage in 498 cases and the higher one in only 26. Port 1 is among the 26. No maintainer has confirmed this one yet.")); }; $("ports").append(b); });
+
+const RULING = {block:"Blocked", ask:"Ask a person", allow:"Allowed"};
+function rule(a) { const v = $("verdict"); v.dataset.action = a.action; v.replaceChildren(el("div", `${a.agent} calls ${a.tool}`, "src"), el("strong", RULING[a.action]), el("p", a.reason[0].toUpperCase() + a.reason.slice(1) + ".")); }
+DEMO.guard.attacks.forEach((a, i) => { const b = el("button", a.title); b.onclick = () => { [...$("attacks").children].forEach(x => x.setAttribute("aria-pressed", x === b)); rule(a); }; $("attacks").append(b); if (!i) b.click(); });
+const option = v => { const o = el("option", v); o.value = v; return o; };
+$("agent").append(...[...new Set(DEMO.guard.calls.map(c => c.agent))].map(option)); $("tool").append(...[...new Set(DEMO.guard.calls.map(c => c.tool))].map(option));
+$("agent").onchange = $("tool").onchange = () => { [...$("attacks").children].forEach(x => x.setAttribute("aria-pressed", false)); rule(DEMO.guard.calls.find(c => c.agent === $("agent").value && c.tool === $("tool").value)); };
+
+const total = DEMO.tokens.input_tokens + DEMO.tokens.output_tokens;
+[[DEMO.facts.facts.toLocaleString("en"), "facts in one RDF graph of every board. Each supply keeps the file and line it came from. Scout queries it with SPARQL."], ["2", "MCP servers give the agents their tools: one for the graph, one for files, history and checks."],
+ [DEMO.tokens.model_calls, `model calls in this run, ${total.toLocaleString("en")} tokens, on a free model. Every step is an OpenTelemetry record, and this page plays them back.`], ["7", "experiments with written predictions, two baselines, and the failures left in."]]
+ .forEach(([n, t]) => { const d = el("div"); d.append(el("b", n), document.createTextNode(t)); $("facts").append(d); });
+$("note").textContent = `Recorded on ${DEMO.date} with ${DEMO.model}, code ${DEMO.commit}. Long waits are shortened. This run went well, and not every run does: over all versions the team finished 2 of 5 runs on this mistake. The edit is held back until it has been sent to Linux.`;
+wires(); if (!matchMedia("(prefers-reduced-motion:reduce)").matches) play(true);
+</script>
+</body>
+</html>
