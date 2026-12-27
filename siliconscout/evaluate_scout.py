@@ -1,8 +1,11 @@
-"""Experiments 5 and 6: Scout with and without a deadline for its first rule, and a plain LLM that writes one rule.
+"""Experiments 5 to 7: Scout with and without a deadline for its first rule, and a plain LLM that writes one rule.
 
     python -m siliconscout.evaluate_scout run gemini              # free requests; continues where it stopped
-    python -m siliconscout.evaluate_scout run bedrock             # costs money, stops at LIMIT dollars
+    python -m siliconscout.evaluate_scout run bedrock             # costs money, stops at LIMITS dollars
+    python -m siliconscout.evaluate_scout run empty               # experiment 7, also on Bedrock
     python -m siliconscout.evaluate_scout score gemini ../linux   # uses no LLM
+
+The Scout of experiments 5 and 6 did not know the change of experiment 7. Run those from commits c90235e and a3c9220.
 """
 
 import argparse
@@ -25,12 +28,16 @@ from siliconscout.ontology import DTS
 from siliconscout.server import SCHEMA, depends_on_a_name, select
 from siliconscout.team import RULE_BY, THINKING, assemble, commit, new_folder, team_model
 
-RUNS = {"gemini": ROOT / "evaluation" / "scout_runs.jsonl", "bedrock": ROOT / "evaluation" / "scout_runs_bedrock.jsonl"}
+RUNS = {"gemini": ROOT / "evaluation" / "scout_runs.jsonl", "bedrock": ROOT / "evaluation" / "scout_runs_bedrock.jsonl",
+        "empty": ROOT / "evaluation" / "scout_runs_empty.jsonl"}
 PRICE = (0.62, 1.85)  # dollars per million input and output tokens, DeepSeek V3.2 in us-east-1, read 27 December 2026
-LIMIT = 5.0  # dollars for all Bedrock runs together
+LIMITS = {"gemini": None, "bedrock": 5.0, "empty": 1.0}  # dollars for all runs of an experiment together
 MISTAKE = f"{DTS}/lemans-evk.dts:1256"
 PLAN = [(system, "case01", run) for run in range(1, 9) for system in ("old", "new", "plain LLM")]
 PLAN += [(system, case, run) for run in (1, 2) for case in ("case07", "case17") for system in ("old", "new")]
+CHANGED = "empty rules do not count"
+PLANS = {"gemini": PLAN, "bedrock": PLAN, "empty": [(CHANGED, "case01", run) for run in range(1, 9)] + [
+    (CHANGED, case, run) for run in (1, 2) for case in ("case07", "case17")]}
 PLAIN = f"""You find hardware description mistakes in Linux device tree files for Qualcomm boards.
 You get one mistake that a maintainer already fixed. Write a rule, a SPARQL SELECT that returns ?source, the file and line
 of the suspicious setting, which finds the same kind of mistake on other boards. It should match the cause of the mistake,
@@ -65,12 +72,12 @@ def dollars(rows: list[dict]) -> float:
                for kind, price in zip(("input_tokens", "output_tokens"), PRICE, strict=True)) / 1e6
 
 
-def next_runs(rows: list[dict], limit: float | None) -> list[tuple]:
+def next_runs(rows: list[dict], limit: float | None, plan: list = PLAN) -> list[tuple]:
     """The runs of the plan that are missing, or none if the money is spent."""
     if limit is not None and dollars(rows) >= limit:
         return []
     done = {(row["system"], row["case"], row["run"]) for row in rows}
-    return [planned for planned in PLAN if planned not in done]
+    return [planned for planned in plan if planned not in done]
 
 
 def first_rule(messages: list) -> int | None:
@@ -91,13 +98,13 @@ def places(rule: str) -> tuple[set[str], str]:
 
 
 async def run(provider: str) -> None:
-    model, name = bedrock() if provider == "bedrock" else team_model()
-    limit, thinking = (LIMIT, None) if provider == "bedrock" else (None, THINKING)
+    model, name = team_model() if provider == "gemini" else bedrock()
+    limit, thinking = LIMITS[provider], THINKING if provider == "gemini" else None
     saved = RUNS[provider]
     async with Client(SERVER) as reader:
         parts = (await reader.call_tool("past_fixes", {})).content
         cases = {case["id"]: case for part in parts if (case := json.loads(part.text))}
-        while todo := next_runs(read_runs(saved), limit):
+        while todo := next_runs(read_runs(saved), limit, PLANS[provider]):
             system, case, number = todo[0]
             row = {"system": system, "case": case, "run": number, "model": name, "commit": commit(),
                    "date": datetime.now().astimezone().isoformat(timespec="seconds")}
@@ -106,7 +113,7 @@ async def run(provider: str) -> None:
                 rule = reply.tool_calls[0]["args"].get("sparql", "") if reply.tool_calls else ""
                 row |= {"settings": {"max_steps": 1, "thinking": thinking}, "tokens": dict(reply.usage_metadata or {})}
             else:
-                rule_by = RULE_BY if system == "new" else None
+                rule_by = None if system == "old" else RULE_BY
                 folder = new_folder(f"{system}-{case}", ROOT / "build" / "scout_runs")
                 crew = await assemble(model, name, [reader], folder, InMemorySaver())
                 messages = await crew.learn(cases[case], rule_by)
@@ -133,7 +140,7 @@ def score(provider: str, linux: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Experiments 5 and 6, see docs/EXPERIMENTS.md.")
+    parser = argparse.ArgumentParser(description="Experiments 5 to 7, see docs/EXPERIMENTS.md.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("run", "score"):
         commands.add_parser(name).add_argument("provider", choices=RUNS)

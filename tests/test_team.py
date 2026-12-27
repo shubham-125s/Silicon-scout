@@ -193,6 +193,20 @@ def test_a_rule_that_does_not_run_does_not_end_the_deadline(play):
     assert "were not run" in scout_results(model)[4]
 
 
+EMPTY = use("run_rule", sparql=RULE.replace("?v1 > ?v2", "?v1 > 9000000"))
+
+
+def test_an_empty_rule_allows_one_look_and_then_the_next_rule_is_due(play):
+    _, model = play(Scout=[LOOK] * 3 + [EMPTY, LOOK, LOOK, TRY, LOOK, LOOK, AIMessage("done")])
+    refused = ["were not run" in text for text in scout_results(model)]
+    assert refused == [False] * 5 + [True] + [False] * 3
+
+
+def test_an_empty_rule_does_not_replace_one_that_found_something(play):
+    state, _ = play(Scout=[TRY, EMPTY, AIMessage("done")])
+    assert state["rule"] == RULE and state["outcome"] == "waiting for a person"
+
+
 def test_no_flag_means_no_work(play):
     state, model = play(Scout=[AIMessage("I give up")])
     assert state["outcome"] == "stopped: the rule does not flag wrong.dts" and "Skeptic" not in model.seen

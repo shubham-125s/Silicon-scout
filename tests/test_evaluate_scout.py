@@ -53,3 +53,9 @@ def test_no_run_starts_once_the_spending_limit_is_reached(tmp_path, monkeypatch)
     rows = [{"system": "old", "case": "case01", "run": 1, "tokens": {"input_tokens": 9_000_000, "output_tokens": 0}}]
     assert evaluate_scout.next_runs(rows, limit=5.0) == []
     assert len(evaluate_scout.next_runs(rows, limit=None)) == 31  # Gemini is free
+
+
+def test_experiment_7_has_its_own_runs_and_limit(tmp_path):
+    todo = evaluate_scout.next_runs([], evaluate_scout.LIMITS["empty"], evaluate_scout.PLANS["empty"])
+    assert len(todo) == 12 and {system for system, _, _ in todo} == {"empty rules do not count"}
+    assert evaluate_scout.LIMITS["empty"] == 1.0 and evaluate_scout.RUNS["empty"] != evaluate_scout.RUNS["bedrock"]

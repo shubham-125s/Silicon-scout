@@ -152,14 +152,19 @@ async def build_graph(model, client: Client, saver=None):
 
 
 def last_rule(messages: list) -> tuple[str, list[dict]]:
-    """The last rule that ran without an error, with what the tool found, not what the model says it found."""
+    """The last rule that found something, with what the tool found, not what the model says it found.
+
+    If no rule found anything, the last one that ran without an error.
+    """
     calls = {}
     rule, findings = "", []
     for message in messages:
         if isinstance(message, AIMessage):
             calls = {call["id"]: call["args"] for call in message.tool_calls}
         elif isinstance(message, ToolMessage) and message.name == "run_rule" and message.status != "error":
-            rule, findings = calls[message.tool_call_id]["sparql"], json.loads(message.content)["findings"]
+            found = json.loads(message.content)["findings"]
+            if found or not findings:
+                rule, findings = calls[message.tool_call_id]["sparql"], found
     return rule, findings
 
 
