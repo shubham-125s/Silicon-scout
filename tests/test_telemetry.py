@@ -1,3 +1,7 @@
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
 from siliconscout.telemetry import open_log, read_log
 
 
@@ -30,3 +34,31 @@ def test_a_missing_or_half_written_log_can_be_read(tmp_path):
     assert read_log(path) == []
     path.write_text('{"event": "start"}\n{"event": "en')
     assert read_log(path) == [{"event": "start"}]
+
+
+def test_records_also_go_to_a_collector_if_one_is_set(tmp_path, monkeypatch):
+    got = []
+
+    class Collector(BaseHTTPRequestHandler):
+        def do_POST(self):
+            got.append((self.path, self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    collector = HTTPServer(("127.0.0.1", 0), Collector)
+    Thread(target=collector.serve_forever, daemon=True).start()
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://127.0.0.1:{collector.server_port}")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_COMPRESSION", "none")
+    monkeypatch.setenv("OTEL_BSP_SCHEDULE_DELAY", "50")
+    with open_log(tmp_path / "trace.jsonl").start_as_current_span("execute_tool read_lines"):
+        pass
+    for _ in range(100):
+        if got:
+            break
+        time.sleep(0.05)
+    collector.shutdown()
+    path, body = got[0]
+    assert path == "/v1/traces" and b"execute_tool read_lines" in body and b"siliconscout" in body

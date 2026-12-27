@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install rdflib pyyaml "mcp>=2" langgraph langgraph-checkpoint-sqlite pytest ruff
+      - run: pip install . pytest ruff
       - run: ruff check .
       - run: pytest -q
   # Scores the saved answers again and fails if the numbers in the repo cannot be reproduced. Uses no LLM and no key.

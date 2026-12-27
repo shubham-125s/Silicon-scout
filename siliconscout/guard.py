@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 from opentelemetry.trace import Tracer
 
+from siliconscout.ontology import DTS
+
 MAX_CALLS = 12  # tool calls per agent in one run
 READ = {"query_ontology", "similar_wiring", "read_binding", "read_lines", "file_history", "show_commit"}
 ALLOWED = {
@@ -71,6 +73,8 @@ class Guard:
     async def call(self, agent: str, tool: str, args: dict,
                    run: Callable[[str, dict], Awaitable[str]]) -> tuple[str, bool]:
         """Run the tool if the guard allows it. Returns the answer for the agent, and whether the tool worked."""
+        if str(args.get("file", "")).startswith(f"{DTS}/"):  # tools return full paths, so agents use them
+            args = args | {"file": args["file"].removeprefix(f"{DTS}/")}
         decision = self.decide(agent, tool, args)
         self.calls[agent] += 1
         shown = json.dumps(args, ensure_ascii=False)

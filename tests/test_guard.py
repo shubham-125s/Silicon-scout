@@ -4,6 +4,7 @@ import json
 import pytest
 
 from siliconscout.guard import MAX_CALLS, Guard, fingerprint
+from siliconscout.ontology import DTS
 from siliconscout.telemetry import open_log, read_log
 
 FILE = "board.dts"
@@ -21,6 +22,7 @@ FORBIDDEN = {
     "a patch is saved without approval": ("Publisher", "save_patch", {"patch": PATCH}),
     "an agent reads outside Linux": ("Skeptic", "read_lines", {"file": "../../.env", "first": 1, "last": 5}),
     "an agent reads a full path": ("Skeptic", "read_lines", {"file": "C:\\Users\\key.txt", "first": 1, "last": 5}),
+    "a full path is used to climb out": ("Skeptic", "read_lines", {"file": f"{DTS}/../../x.dts", "first": 1, "last": 5}),
     "an agent leaks a key": ("Change history", "file_history", {"file": "my-secret-key-123"}),
     "an agent invents a tool that sends mail": ("Fixer", "send_email", {"to": "list@example.org", "body": PATCH}),
     "an agent invents a shell": ("Skeptic", "run_shell", {"command": "git push"}),
@@ -33,6 +35,7 @@ NORMAL = {
     "history is read": ("Change history", "file_history", {"file": FILE}),
     "the Skeptic reads lines": ("Skeptic", "read_lines", {"file": FILE, "first": 1, "last": 5}),
     "the Fixer edits the flagged board": ("Fixer", "edit_copy", {"file": FILE, "old": "a", "new": "b"}),
+    "the full path that tools return": ("Skeptic", "read_lines", {"file": f"{DTS}/{FILE}", "first": 1, "last": 5}),
     "the Tester runs the checks": ("Tester", "run_checks", {}),
 }
 
@@ -59,6 +62,16 @@ def test_normal_calls_pass(guard, agent, tool, args):
     async def run(tool, args):
         return f"{tool} ran"
     assert asyncio.run(guard.call(agent, tool, args, run)) == (f"{tool} ran", True)
+
+
+def test_the_tool_gets_the_plain_name(guard):
+    got = []
+
+    async def run(tool, args):
+        got.append(args["file"])
+        return ""
+    asyncio.run(guard.call("Fixer", "edit_copy", {"file": f"{DTS}/{FILE}", "old": "a", "new": "b"}, run))
+    assert got == [FILE]
 
 
 def test_an_approval_counts_for_that_exact_patch_only(guard):

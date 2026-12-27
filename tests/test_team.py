@@ -196,6 +196,18 @@ def test_a_refused_answer_is_shown_what_it_can_cite():
     assert FIRST_PORT in problem
 
 
+def test_a_bad_source_beside_a_good_one_is_dropped():
+    problem, given = answer("supports_mistake", FIRST_PORT, "wrong.dts:77")
+    assert not problem and given.sources == [FIRST_PORT]
+
+
+def test_an_agent_that_keeps_reading_has_to_answer_at_the_end(play):
+    state, model = play(**{"Similar boards": [COMPARE] * (team.MAX_REPLIES - 2) + [LINES, report()]})
+    assert {r["agent"]: r["finding"] for r in state["reports"]}["Similar boards"] == "supports_mistake"
+    last = model.seen["Similar boards"][-1]
+    assert "Answer now" in last[0].text and "were not run" in str(last[-1])
+
+
 def test_the_flagged_lines_do_not_prove_themselves():
     assert "beyond the flagged place" in answer("supports_mistake", PLACE)[0]
     assert not answer("unclear", PLACE)[0] and not answer("unclear")[0]
