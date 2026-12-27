@@ -24,8 +24,8 @@ def shop(swapped, tmp_path, monkeypatch):
     return swapped
 
 
-def checks(subject="arm64: dts: qcom: wrong: Fix swapped supplies", body=BODY):
-    result = workshop.run_checks(PLACE, RULE, subject, body)
+def checks(subject="arm64: dts: qcom: wrong: Fix swapped supplies", body=BODY, fixes=""):
+    result = workshop.run_checks(PLACE, RULE, subject, body, fixes)
     return result, {check["name"]: check["result"] for check in result["checks"]}
 
 
@@ -113,6 +113,25 @@ def test_invented_numbers_and_commits_in_the_message_fail(shop):
     _, found = checks(body="It gets 1.8V. Commit 123456789abc said so.")
     assert found["Voltages in the message are real"] == "fail"
     assert found["Commits in the message exist"] == "fail"
+
+
+def test_the_fixes_line_is_built_from_history_not_by_the_agent(shop, monkeypatch):
+    sha = "a" * 40
+    commit = {"sha": sha, "commit": {"committer": {"date": "2026-07-02T00:00:00Z"}, "message": "Add the port"}}
+    change = commit | {"files": [{"filename": f"{DTS}/wrong.dts", "patch": "+\tvdda-phy-supply = <&vreg_l1>;"}]}
+    monkeypatch.setattr(workshop, "ask_github", lambda path: [commit] if "?" in path else change)
+    workshop.edit_copy("wrong.dts", OLD, NEW)
+    result, found = checks(fixes=f"commit {sha[:12]}")
+    assert f'Fixes: {sha[:12]} ("Add the port")' in result["patch"]
+    assert found["Fixes names the change that caused it"] == "pass"
+    assert checks(fixes="b" * 12)[1]["Commits in the message exist"] == "fail"
+
+
+def test_a_long_message_is_wrapped_for_linux(shop):
+    workshop.edit_copy("wrong.dts", OLD, NEW)
+    result, _ = checks(body="word " * 60 + "\n\nsecond part")
+    message = result["patch"].partition("\n---\n")[0]
+    assert max(map(len, message.splitlines())) <= 75 and "\n\nsecond part" in message
 
 
 def test_agents_never_sign(shop):

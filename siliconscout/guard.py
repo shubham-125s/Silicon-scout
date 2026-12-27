@@ -17,6 +17,7 @@ from opentelemetry.trace import Tracer
 MAX_CALLS = 12  # tool calls per agent in one run
 READ = {"query_ontology", "similar_wiring", "read_binding", "read_lines", "file_history", "show_commit"}
 ALLOWED = {
+    "Coordinator": {"past_fixes", "similar_wiring", "read_lines"},
     "Scout": {"query_ontology", "run_rule"},
     "Hardware rules": {"read_binding", "read_lines"},
     "Similar boards": {"similar_wiring", "read_lines"},

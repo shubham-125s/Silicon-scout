@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -192,10 +193,15 @@ def _mail(file: str, subject: str, body: str) -> str:
 
 
 @mcp.tool()
-def run_checks(source: str, rule: str, subject: str, body: str) -> dict[str, Any]:
+def run_checks(source: str, rule: str, subject: str, body: str, fixes: str = "") -> dict[str, Any]:
     """Check the change in the safe copy and its message, and build the patch. Nothing here asks an LLM."""
     file, _, line = source.rpartition("/")[2].partition(":")
     copy, original = _copy(), LINUX / DTS
+    commits = {commit["sha"][:12]: commit["commit"]["message"].splitlines()[0] for commit in _history(file)[0]}
+    blamed = fixes.removeprefix("commit ").strip()[:12]
+    body = "\n\n".join(textwrap.fill(part, 72, break_long_words=False) for part in re.split(r"\n\s*\n", body.strip()))
+    if blamed:
+        body += f'\n\nFixes: {blamed} ("{commits.get(blamed, "unknown")}")'
     if not _diff(file):
         raise ToolError("Nothing was changed yet.")
     texts = load(original)
@@ -266,15 +272,13 @@ def run_checks(source: str, rule: str, subject: str, body: str) -> dict[str, Any
         if unreal else "Every voltage in the message is a limit of the regulators used here.")
 
     cited = set(re.findall(r"\b[0-9a-f]{12,40}\b", message))
-    shas = [commit["sha"] for commit in _history(file)[0]]
-    unknown = sorted(sha for sha in cited if not any(real_sha.startswith(sha) for real_sha in shas))
+    unknown = sorted(sha for sha in cited if sha[:12] not in commits)
     add("Commits in the message exist", not unknown, f"Not in the history of {file}: {', '.join(unknown)}" if unknown else
         f"{len(cited)} cited, all in the history of {file}.")
 
-    blamed = re.search(r"^Fixes: ([0-9a-f]{12,40}) ", body, re.MULTILINE)
-    if blamed and not unknown:
+    if blamed in commits:
         text = (original / file).read_text(encoding="utf-8").splitlines()[int(line) - 1].strip()
-        change = show_commit(blamed[1], file)["change"]
+        change = show_commit(blamed, file)["change"]
         added = [row[1:].strip() for row in change.splitlines() if row.startswith("+")]
         add("Fixes names the change that caused it", text in added, f"That change {'added' if text in added else 'did not add'}: {text}")
     else:
