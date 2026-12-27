@@ -66,6 +66,19 @@ def test_history_hides_the_answers_of_test_cases(shop, monkeypatch):
         workshop.show_commit("b" * 12, "wrong.dts")
 
 
+def test_a_long_change_is_shown_around_the_words_that_matter(shop, monkeypatch):
+    lines = [f"+line {n}" for n in range(3000)]
+    lines[2500] = "+&idle {"
+    commit = {"commit": {"committer": {"date": "2026-07-02T00:00:00Z"}, "message": "Add"},
+              "files": [{"filename": f"{DTS}/wrong.dts", "patch": "\n".join(lines)}]}
+    monkeypatch.setattr(workshop, "ask_github", lambda path: commit)
+    whole = workshop.show_commit("c" * 12, "wrong.dts")
+    assert "&idle" not in whole["change"] and "is cut" in whole["change"]  # it must not look complete
+    part = workshop.show_commit("c" * 12, "wrong.dts", "&idle")["change"]
+    assert "&idle" in part and "+line 2505" in part and "+line 100\n" not in part
+    assert "does not contain" in workshop.show_commit("c" * 12, "wrong.dts", "nothing")["change"]
+
+
 def test_an_edit_changes_the_copy_and_never_linux(shop):
     before = (shop / DTS / "wrong.dts").read_bytes()
     answer = workshop.edit_copy("wrong.dts", OLD, NEW)
@@ -132,6 +145,13 @@ def test_a_long_message_is_wrapped_for_linux(shop):
     result, _ = checks(body="word " * 60 + "\n\nsecond part")
     message = result["patch"].partition("\n---\n")[0]
     assert max(map(len, message.splitlines())) <= 75 and "\n\nsecond part" in message
+
+
+def test_a_voltage_in_the_name_of_a_regulator_is_real(shop):
+    board = shop / DTS / "wrong.dts"
+    board.write_text(board.read_text() + "/ { vreg_l3_0p97: named { regulator-min-microvolt = <880000>; }; };\n")
+    workshop.edit_copy("wrong.dts", OLD, NEW.replace("vreg_l3>", "vreg_l3_0p97>"))
+    assert checks(body="It needs 0.97V.")[1]["Voltages in the message are real"] == "pass"
 
 
 def test_agents_never_sign(shop):

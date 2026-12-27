@@ -14,7 +14,8 @@ The message, in Linux style:
 
 - subject: "arm64: dts: qcom: <board>: Fix ..." without a full stop, at most 90 characters.
 - body: what is wrong with its voltages, how it is known (the strongest evidence), and what the patch does. Plain words,
-  at most 120 words. Only facts from the reports. State voltages exactly as they were reported, such as 0.72V.
+  at most 120 words. Only facts from the reports. The only voltages
+  you may write are those of the flagged place, exactly as reported, such as 0.72V.
 - fixes: the number and the subject of the change that added the wrong lines, if the reports name it.
 
 Never add Signed-off-by, Reviewed-by, Tested-by or any other line with a person's name. Do not say that hardware was

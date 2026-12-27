@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -41,12 +42,16 @@ INVESTIGATORS = {"Hardware rules": "hardware-rules", "Similar boards": "similar-
 SOURCE = re.compile(r"arch/arm64/boot/dts/qcom/[\w.,-]+:\d+|Documentation/[\w./,-]+\.yaml|commit [0-9a-f]{12}")
 
 
+WHERE = ("Where the facts are written: the values called source in your tool results. Each is a file with a line, a "
+         "Documentation file, or a commit with its number. Not the text that is written there.")
+
+
 class Report(BaseModel):
     """Give your final answer about the flagged place."""
 
     finding: Literal["supports_mistake", "supports_correct", "unclear"]
     reason: str = Field(description="Two or three plain sentences with the facts you saw.")
-    sources: list[str] = Field(description="The source texts from your tool results that show this, copied exactly.")
+    sources: list[str] = Field(description=WHERE)
 
 
 class Challenge(BaseModel):
@@ -55,7 +60,7 @@ class Challenge(BaseModel):
     verdict: Literal["stands", "refuted"]
     reason: str = Field(description="Two or three plain sentences.")
     strongest_counterargument: str
-    sources: list[str] = Field(description="The source texts that show this, copied exactly.")
+    sources: list[str] = Field(description=WHERE)
 
 
 class Message(BaseModel):
@@ -82,6 +87,13 @@ class Run(TypedDict, total=False):
     outcome: str
 
 
+def commit() -> str:
+    """The commit of the code. "-dirty" means that it had changes that were not committed."""
+    number, changes = (subprocess.run(["git", *command], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+                       for command in (["rev-parse", "--short", "HEAD"], ["status", "--porcelain", "siliconscout", "skills"]))
+    return number.strip() + ("-dirty" if changes else "")
+
+
 def skill(name: str) -> str:
     """The instructions in a skill file, without its header."""
     return (SKILLS / name / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2].strip()
@@ -93,6 +105,8 @@ class Crew:
         self.tracer = open_log(folder / "trace.jsonl")
         self.guard = Guard("", self.tracer)
         self.tokens: Counter = Counter()
+        self.seconds = 0.0
+        self.commit = commit()  # the code that is running, even if the files change during the run
         self.graph = self._graph().compile(checkpointer=saver)
         self.config = {"configurable": {"thread_id": folder.name}}
 
@@ -111,12 +125,13 @@ class Crew:
         return json.loads(answer)
 
     async def _agent(self, agent: str, instructions: str, question: dict, answer: type[BaseModel] | None = None,
-                     known: set[str] = frozenset(), replies: int = MAX_REPLIES) -> tuple[BaseModel | None, list]:
+                     known: set[str] = frozenset(), own: set[str] = frozenset(),
+                     replies: int = MAX_REPLIES) -> tuple[BaseModel | None, list]:
         """The usual agent loop. An answer that cites something no tool returned goes back to the agent."""
         offered = [self.tools[name] for name in sorted(ALLOWED[agent])]
         bound = self.model.bind_tools([*offered, answer] if answer else offered)
         messages: list = [HumanMessage(json.dumps(question, ensure_ascii=False))]
-        seen = set(known)
+        seen = known | own
         with self.tracer.start_as_current_span(f"invoke_agent {agent}", attributes={
                 "gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": agent}) as span:
             for left in range(replies, 0, -1):
@@ -130,11 +145,14 @@ class Crew:
                     messages.append(HumanMessage(f"Call {answer.__name__} to give your answer."))
                 for call in reply.tool_calls:
                     if answer and call["name"] == answer.__name__:
-                        problem, given = check_answer(answer, call["args"], seen)
+                        problem, given = check_answer(answer, call["args"], seen, own)
                         if not problem:
                             span.set_attribute("agent.answer", given.model_dump_json())
                             return given, messages
                         text, worked = problem, False
+                        with self.tracer.start_as_current_span("answer not accepted", attributes={
+                                "gen_ai.agent.name": agent, "answer.problem": problem, "answer.given": json.dumps(call["args"])}):
+                            pass
                     else:
                         text, worked = await self.guard.call(agent, call["name"], call["args"], self._run_tool)
                         if worked:
@@ -198,15 +216,15 @@ class Crew:
     def _investigator(self, agent: str):
         async def investigate(state: Run) -> dict:
             report, _ = await self._agent(agent, skill(INVESTIGATORS[agent]), self._brief(state), Report,
-                                          known={state["place"]})
+                                          own=own_places(state))
             report = report or Report(finding="unclear", reason="No answer that its sources support.", sources=[])
             return {"reports": [{"agent": agent, **report.model_dump()}]}
         return investigate
 
     async def skeptic(self, state: Run) -> dict:
-        known = {source for report in state["reports"] for source in report["sources"]} | {state["place"]}
+        known = {source for report in state["reports"] for source in report["sources"]}
         challenge, _ = await self._agent("Skeptic", skill("skeptic"), self._brief(state) | {"reports": state["reports"]},
-                                         Challenge, known=known)
+                                         Challenge, known=known, own=own_places(state))
         challenge = challenge or Challenge(verdict="refuted", reason="The Skeptic gave no usable answer, so nothing is changed.",
                                            strongest_counterargument="", sources=[])
         return {"challenge": challenge.model_dump(), "outcome": stop_reason(state["reports"], challenge.verdict)}
@@ -264,25 +282,25 @@ class Crew:
         return await self._go(Command(resume={"approve": approve, "approved": approved}), "run continued")
 
     async def _go(self, given, name: str) -> dict:
+        start = time.monotonic()
         with self.tracer.start_as_current_span(name, attributes={"gen_ai.request.model": self.model_name}) as span:
             state = await self.graph.ainvoke(given, self.config)
             if "__interrupt__" in state:
                 state = {k: v for k, v in state.items() if k != "__interrupt__"} | {"outcome": "waiting for a person"}
             span.set_attribute("run.outcome", state["outcome"])
+        self.seconds += time.monotonic() - start
         self._save(state)
         return state
 
     def _save(self, state: dict) -> None:
-        commit, changes = (subprocess.run(["git", *command], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-                           for command in (["rev-parse", "--short", "HEAD"], ["status", "--porcelain", "siliconscout", "skills"]))
         row = {"date": datetime.now().astimezone().isoformat(timespec="seconds"), "model": self.model_name,
-               "commit": commit.strip() + ("-dirty" if changes else ""), "tokens": dict(self.tokens),
+               "commit": self.commit, "tokens": dict(self.tokens), "seconds": round(self.seconds),
                "settings": {"max_steps": MAX_STEPS, "max_replies": MAX_REPLIES, "max_tries": MAX_TRIES},
                **{key: value for key, value in state.items() if key != "case"}}
         (self.folder / "run.json").write_text(json.dumps(row, indent=1), encoding="utf-8", newline="\n")
 
 
-def check_answer(kind: type[BaseModel], args: dict, seen: set[str]) -> tuple[str, BaseModel | None]:
+def check_answer(kind: type[BaseModel], args: dict, seen: set[str], own: set[str] = frozenset()) -> tuple[str, BaseModel | None]:
     """Returns what is wrong with an answer, or the answer. Its sources must be places that a tool really returned."""
     try:
         given = kind(**args)
@@ -290,13 +308,20 @@ def check_answer(kind: type[BaseModel], args: dict, seen: set[str]) -> tuple[str
         return f"The answer has the wrong shape: {error}", None
     if not hasattr(given, "sources"):
         return "", given
-    given.sources = [re.sub(r"^(?=[0-9a-f]{12}$)", "commit ", source.strip()) for source in given.sources]
+    found = [SOURCE.findall(re.sub(r"^(?=[0-9a-f]{12})", "commit ", source.strip())) or [source] for source in given.sources]
+    given.sources = list(dict.fromkeys(source for sources in found for source in sources))
     made_up = [source for source in given.sources if source not in seen]
+    choices = f"Copy one or more of these into sources: {sorted(seen - own)[:40]}"
     if made_up:
-        return f"Not accepted. No tool returned these sources: {made_up}. Copy sources exactly from the tool results.", None
-    if not given.sources and getattr(given, "finding", "") != "unclear":
-        return "Not accepted. Name at least one source from the tool results.", None
+        return f"Not accepted. No tool returned these as a source: {made_up}. {choices}", None
+    if set(given.sources) <= own and getattr(given, "finding", "") != "unclear":
+        return f"Not accepted. Name a source beyond the flagged place itself. {choices}", None
     return "", given
+
+
+def own_places(state: Run) -> set[str]:
+    """The flagged lines. They cannot be evidence for themselves."""
+    return set(SOURCE.findall(json.dumps(state["finding"])))
 
 
 def failed(checks: list[dict]) -> list[dict]:
@@ -333,13 +358,13 @@ def new_folder(file: str) -> Path:
     return RUNS / f"{datetime.now():%Y%m%d-%H%M%S}-{Path(file).stem}"
 
 
-async def run_once(case_id: str, file: str, place: str, rule: str) -> dict:
+async def run_once(case_id: str, file: str, place: str, rule: str) -> tuple[dict, Path]:
     model, name = gemini(per_minute=12, default=MODEL)
     folder = new_folder(file)
     async with Client(SERVER) as reader, Client(workshop_server(folder)) as maker:
         crew = await assemble(model, name, [reader, maker], folder, InMemorySaver())
         print(f"Records: {folder}")
-        return await crew.start(case_id, file, place, rule)
+        return await crew.start(case_id, file, place, rule), folder
 
 
 def main() -> None:
@@ -350,7 +375,7 @@ def main() -> None:
     parser.add_argument("--rule", type=Path, help="with --place: a file with the rule that the Tester uses")
     args = parser.parse_args()
     rule = args.rule.read_text(encoding="utf-8") if args.rule else ""
-    state = asyncio.run(run_once(args.case, args.file, args.place, rule))
+    state, _ = asyncio.run(run_once(args.case, args.file, args.place, rule))
     print(json.dumps({k: v for k, v in state.items() if k not in ("case", "patch")}, indent=2))
     print(state.get("patch", ""))
 

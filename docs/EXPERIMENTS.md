@@ -260,3 +260,15 @@ on A and B, the team adds evidence and safety, not better answers, and this will
 **Limits known before:** one kind of mistake, one board, one model, three runs. The right fix for `lemans-evk` was known to
 the person who wrote the code, and a patch for it was already in `patches/`. The agents do not see that patch. No hardware
 is tested and no maintainer has confirmed the mistake.
+
+### Practice runs before the experiment (27 December 2026)
+
+Three runs on another flagged place, `qcs8550-rb5gen2.dts:1553`, so that `lemans-evk` stayed unused. They do not count.
+
+| Run | What happened | What was changed after it |
+|---|---|---|
+| 1 | Two investigators got no answer accepted, the third guessed from a cut-off commit. Stopped. | Refused answers are recorded. A long commit can be read around a word. |
+| 2 | The agents quoted the text of a line where its file and line number was needed. Stopped. | A refused agent sees what it can cite. The flagged lines cannot prove themselves. |
+| 3 | A correct patch, stopped by the voltage check: it did not accept 0.88 V, which is in the name of the regulator. | The check reads the names too. The Fixer may only write the voltages of the flagged place. |
+
+So the skills and checks were tuned on one place with the same kind of mistake as Part A.

@@ -124,12 +124,14 @@ def test_evidence_that_the_place_is_correct_stops_the_run(play):
     assert state["outcome"] == "stopped: an investigator found it correct"
 
 
-def test_a_source_that_no_tool_returned_does_not_count(play):
+def test_a_source_that_no_tool_returned_does_not_count(play, tmp_path):
     invented = report("supports_mistake", "arch/arm64/boot/dts/qcom/made-up.dts:1")
     state, model = play(**{"Similar boards": [COMPARE, invented, *[invented] * team.MAX_REPLIES]})
     found = {r["agent"]: r for r in state["reports"]}["Similar boards"]
     assert found["finding"] == "unclear"
     assert "made-up.dts" in str(model.seen["Similar boards"][2][-1])  # it was told why
+    log = read_log(tmp_path / "run" / "trace.jsonl")
+    assert any("made-up.dts" in e["attributes"].get("answer.problem", "") for e in log)  # and a person can see it
 
 
 def test_the_fixer_gets_failed_checks_back_and_tries_again(play):
@@ -172,3 +174,23 @@ def test_the_run_is_saved_with_its_settings(play, tmp_path):
     play()
     saved = json.loads((tmp_path / "run" / "run.json").read_text(encoding="utf-8"))
     assert {"date", "commit", "model", "settings", "outcome", "tokens"} <= saved.keys()
+
+
+def answer(finding, *sources):
+    args = {"finding": finding, "reason": "because", "sources": list(sources)}
+    return team.check_answer(team.Report, args, seen={PLACE, FIRST_PORT, "commit " + "a" * 12}, own={PLACE})
+
+
+def test_a_quote_that_contains_a_real_source_counts():
+    problem, given = answer("supports_mistake", f'vdda-phy: {{source: "{FIRST_PORT}", volts: 0.88}}', "a" * 12)
+    assert not problem and given.sources == [FIRST_PORT, "commit " + "a" * 12]
+
+
+def test_a_refused_answer_is_shown_what_it_can_cite():
+    problem, _ = answer("supports_mistake", "vdda-phy-supply = <&vreg_l1>;")
+    assert FIRST_PORT in problem
+
+
+def test_the_flagged_lines_do_not_prove_themselves():
+    assert "beyond the flagged place" in answer("supports_mistake", PLACE)[0]
+    assert not answer("unclear", PLACE)[0] and not answer("unclear")[0]

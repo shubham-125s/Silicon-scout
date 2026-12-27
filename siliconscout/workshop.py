@@ -27,7 +27,7 @@ from siliconscout import server
 from siliconscout.bindings import VOLTS
 from siliconscout.dts import Board, read_board
 from siliconscout.ontology import BINDINGS, DTS, GOLDEN, LIMITS, _add_board, _supplies
-from siliconscout.swap_rule import included, load
+from siliconscout.swap_rule import included, load, voltage
 
 ROOT = Path(__file__).parent.parent
 LINUX = Path(os.environ.get("SILICONSCOUT_LINUX", ROOT.parent / "linux"))
@@ -103,8 +103,11 @@ def file_history(file: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def show_commit(commit: str, file: str) -> dict[str, Any]:
-    """The message of one Linux change and what it changed in one board file. commit is the short number."""
+def show_commit(commit: str, file: str, near: str = "") -> dict[str, Any]:
+    """The message of one Linux change and what it changed in one board file. commit is the short number.
+
+    A change can be long. Give near, such as the label of the block, to see only the lines around that text.
+    """
     sha = commit.removeprefix("commit ").strip()
     if not re.fullmatch(r"[0-9a-f]{12,40}", sha):
         raise ToolError("Give a commit number of at least 12 digits, as listed by file_history.")
@@ -112,9 +115,16 @@ def show_commit(commit: str, file: str) -> dict[str, Any]:
         raise ToolError("This commit is hidden, because it is the answer of a test case.")
     found = ask_github(f"commits/{sha}")
     diff = next((f.get("patch", "") for f in found.get("files", []) if f["filename"] == f"{DTS}/{file}"), "")
+    if near and diff:
+        rows = diff.splitlines()
+        hits = [n for n, row in enumerate(rows) if near in row]
+        close = sorted({m for n in hits for m in range(max(n - 3, 0), min(n + 9, len(rows)))})
+        diff = "\n".join(rows[n] for n in close) or f"The change of {file} does not contain {near}."
+    if len(diff) > 5000:
+        diff = diff[:5000] + "\n(The rest is cut. Call again with near.)"
     return {"source": f"commit {sha[:12]}", "date": found["commit"]["committer"]["date"][:10],
             "message": found["commit"]["message"][:4000], "changed_files": len(found.get("files", [])),
-            "change": diff[:5000] or f"This commit does not change {file}."}
+            "change": diff or f"This commit does not change {file}."}
 
 
 def _copy() -> Path:
@@ -260,8 +270,10 @@ def run_checks(source: str, rule: str, subject: str, body: str, fixes: str = "")
         else:
             add("Linux's patch checker accepts it", None, "checkpatch.pl or perl is missing.")
 
-    real = {int(regulator.props[limit].value.strip("<>"), 0) for board, part in ((before, node), (after, fixed)) if part
-            for regulator in _supplies(part, board).values() if regulator for limit in LIMITS if limit in regulator.props}
+    used = [regulator for board, part in ((before, node), (after, fixed)) if part
+            for regulator in _supplies(part, board).values() if regulator]
+    real = {int(regulator.props[limit].value.strip("<>"), 0) for regulator in used for limit in LIMITS if limit in regulator.props}
+    real |= {volts for regulator in used for label in regulator.labels if (volts := voltage(label, {}))}  # vreg_l3f_0p88
     message = f"{subject}\n{body}"
     written = [(number, float(number) * (1e3 if match[3] else 1e6), (1e3 if match[3] else 1e6))
                for match in VOLTS.finditer(message) for number in (match[1], match[2]) if number]
@@ -278,7 +290,7 @@ def run_checks(source: str, rule: str, subject: str, body: str, fixes: str = "")
 
     if blamed in commits:
         text = (original / file).read_text(encoding="utf-8").splitlines()[int(line) - 1].strip()
-        change = show_commit(blamed, file)["change"]
+        change = show_commit(blamed, file, text)["change"]
         added = [row[1:].strip() for row in change.splitlines() if row.startswith("+")]
         add("Fixes names the change that caused it", text in added, f"That change {'added' if text in added else 'did not add'}: {text}")
     else:
