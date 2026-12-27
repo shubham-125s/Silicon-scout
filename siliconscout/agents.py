@@ -218,7 +218,7 @@ async def hunt(model, server, case_id: str, limit: int, saved: Path) -> None:
         await saver.adelete_thread(case_id)
 
 
-def gemini(per_minute: int = 5, default: str = "gemini-3.8-flash"):
+def gemini(per_minute: int = 5, default: str = "gemini-3.8-flash", **settings):
     """The model and its name. Reads the key from .env."""
     read_env(ROOT / ".env")
     if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
@@ -226,7 +226,8 @@ def gemini(per_minute: int = 5, default: str = "gemini-3.8-flash"):
     from langchain_google_genai import ChatGoogleGenerativeAI  # slow to import, and the tests do not need it
 
     name = os.environ.get("GEMINI_MODEL", default)
-    return ChatGoogleGenerativeAI(model=name, rate_limiter=InMemoryRateLimiter(requests_per_second=per_minute / 60)), name
+    return ChatGoogleGenerativeAI(model=name, rate_limiter=InMemoryRateLimiter(requests_per_second=per_minute / 60),
+                                  **settings), name
 
 
 def main() -> None:

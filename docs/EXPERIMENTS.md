@@ -272,3 +272,20 @@ Three runs on another flagged place, `qcs8550-rb5gen2.dts:1553`, so that `lemans
 | 3 | A correct patch, stopped by the voltage check: it did not accept 0.88 V, which is in the name of the regulator. | The check reads the names too. The Fixer may only write the voltages of the flagged place. |
 
 So the skills and checks were tuned on one place with the same kind of mistake as Part A.
+
+### Version 1: stopped after one run (27 December 2026, code `7f00b6a`)
+
+**Part A failed in run 1.** The team stopped at the Skeptic, although the place is swapped. A second run was cut off by hand
+before it had a result, because the code was being edited meanwhile. Parts B and the plain LLM were not run.
+
+- The Change history agent read that commit `932113c3c778` had fixed this file, and did not notice that it changed only the
+  other USB port.
+- The Skeptic explained the difference between the two ports with "platform requirements" that no source shows.
+
+### Version 2, planned before it was run
+
+**One change:** the model thinks before it answers (`thinking_level` high). Version 1 used the default of the model. Skills,
+tools and checks stay the same. The model is still free. The plain LLM gets the same setting.
+
+**Expected:** the same as in the plan above. **New limit:** the change was made after seeing a failure on `lemans-evk`, so
+Part A is no longer a test on an unseen place.

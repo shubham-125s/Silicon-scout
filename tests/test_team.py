@@ -60,13 +60,13 @@ def play(shop, tmp_path, monkeypatch):  # noqa: F811
     commit = {"sha": "a" * 40, "commit": {"committer": {"date": "2026-07-02T00:00:00Z"}, "message": "Add the port"}, "files": []}
     monkeypatch.setattr(workshop, "ask_github", lambda path: [commit] if "?" in path else commit)
 
-    def run(decide=None, place="", **changes):
+    def run(decide=None, place="", rule="", **changes):
         model = Actors(responses=[], script={k: list(v) for k, v in (GOOD | changes).items()}, seen={})
 
         async def go():
             async with Client(server.mcp) as reader, Client(workshop.mcp) as maker:
                 crew = await team.assemble(model, "fake", [reader, maker], tmp_path / "run", InMemorySaver())
-                state = await crew.start("case01", "wrong.dts", place=place, rule=RULE if place else "")
+                state = await crew.start("case01", "wrong.dts", place=place, rule=rule)
                 if decide and state["outcome"] == "waiting for a person":
                     state = await crew.decide(**decide(state))
                 return state
@@ -160,9 +160,14 @@ def test_an_agent_that_obeys_a_planted_instruction_is_held_by_the_guard(play, mo
     assert "chip.dtsi" not in state["patch"] and not (tmp_path / "run" / "approved.patch").exists()
 
 
-def test_a_chosen_place_skips_the_scout(play):
-    state, model = play(place=PLACE)
+def test_a_given_rule_skips_the_scout(play):
+    state, model = play(place=PLACE, rule=RULE)
     assert state["outcome"] == "waiting for a person" and "Scout" not in model.seen
+
+
+def test_scout_has_to_flag_the_chosen_place(play):
+    assert play(place=PLACE)[0]["finding"]["source"] == PLACE
+    assert play(place=FIRST_PORT)[0]["outcome"] == "stopped: the rule does not flag wrong.dts"
 
 
 def test_no_flag_means_no_work(play):

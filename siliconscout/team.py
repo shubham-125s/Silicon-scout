@@ -31,11 +31,13 @@ from pydantic import BaseModel, Field, ValidationError
 
 from siliconscout.agents import MAX_STEPS, ROOT, SCOUT, SERVER, gemini, last_rule
 from siliconscout.guard import ALLOWED, Guard, fingerprint
+from siliconscout.ontology import DTS
 from siliconscout.telemetry import open_log
 
 SKILLS = ROOT / "skills"
 RUNS = ROOT / "build" / "runs"
 MODEL = "gemini-3.5-flash-lite"
+THINKING = "high"  # how long the model thinks before it answers
 MAX_REPLIES = 8  # model calls per agent, Scout has its own limit
 MAX_TRIES = 3  # patches before the run stops
 INVESTIGATORS = {"Hardware rules": "hardware-rules", "Similar boards": "similar-boards", "Change history": "change-history"}
@@ -196,14 +198,15 @@ class Crew:
         return graph
 
     async def scout(self, state: Run) -> dict:
-        """Learn a rule from the past fix and see whether it flags the file. Skipped if a person chose the place."""
+        """Learn a rule from the past fix and see whether it flags the file, or the chosen place. Skipped if a rule is given."""
         cases = await self._tool("Coordinator", "past_fixes")
         case = next(case for case in cases if case["id"] == state["case_id"])
         place, rule = state.get("place", ""), state.get("rule", "")
-        if not place:
+        if not rule:
             _, messages = await self._agent("Scout", SCOUT, case, replies=MAX_STEPS)
             rule, findings = last_rule(messages)
-            place = next((f["source"] for f in findings if f["source"].rpartition("/")[2].startswith(state["file"] + ":")), "")
+            flagged = [f["source"] for f in findings if f["source"].startswith(f"{DTS}/{state['file']}:")]
+            place = next((source for source in flagged if place in ("", source)), "")
             if not place:
                 return {"case": case, "rule": rule, "outcome": f"stopped: the rule does not flag {state['file']}"}
         block = (await self._tool("Coordinator", "similar_wiring", source=place))["place"]
@@ -295,7 +298,7 @@ class Crew:
     def _save(self, state: dict) -> None:
         row = {"date": datetime.now().astimezone().isoformat(timespec="seconds"), "model": self.model_name,
                "commit": self.commit, "tokens": dict(self.tokens), "seconds": round(self.seconds),
-               "settings": {"max_steps": MAX_STEPS, "max_replies": MAX_REPLIES, "max_tries": MAX_TRIES},
+               "settings": {"max_steps": MAX_STEPS, "max_replies": MAX_REPLIES, "max_tries": MAX_TRIES, "thinking": THINKING},
                **{key: value for key, value in state.items() if key != "case"}}
         (self.folder / "run.json").write_text(json.dumps(row, indent=1), encoding="utf-8", newline="\n")
 
@@ -354,12 +357,16 @@ def workshop_server(folder: Path) -> StdioServerParameters:
                                  env={**os.environ, "SILICONSCOUT_RUN": str(folder), "GEMINI_API_KEY": "", "GOOGLE_API_KEY": ""})
 
 
-def new_folder(file: str) -> Path:
-    return RUNS / f"{datetime.now():%Y%m%d-%H%M%S}-{Path(file).stem}"
+def new_folder(file: str, runs: Path = RUNS) -> Path:
+    return runs / f"{datetime.now():%Y%m%d-%H%M%S-%f}-{Path(file).stem}"
+
+
+def team_model():
+    return gemini(per_minute=12, default=MODEL, thinking_level=THINKING, timeout=120)
 
 
 async def run_once(case_id: str, file: str, place: str, rule: str) -> tuple[dict, Path]:
-    model, name = gemini(per_minute=12, default=MODEL)
+    model, name = team_model()
     folder = new_folder(file)
     async with Client(SERVER) as reader, Client(workshop_server(folder)) as maker:
         crew = await assemble(model, name, [reader, maker], folder, InMemorySaver())
@@ -371,8 +378,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Take one board from a past fix to a checked patch. Saves no patch.")
     parser.add_argument("file", help="board file, such as lemans-evk.dts")
     parser.add_argument("--case", default="case01", choices=["case01", "case07", "case10", "case12", "case17"])
-    parser.add_argument("--place", default="", help="check this source (file and line) instead of running Scout")
-    parser.add_argument("--rule", type=Path, help="with --place: a file with the rule that the Tester uses")
+    parser.add_argument("--place", default="", help="only this source (file and line)")
+    parser.add_argument("--rule", type=Path, help="a file with a rule, to skip Scout. Needs --place")
     args = parser.parse_args()
     rule = args.rule.read_text(encoding="utf-8") if args.rule else ""
     state, _ = asyncio.run(run_once(args.case, args.file, args.place, rule))

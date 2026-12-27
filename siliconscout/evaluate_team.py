@@ -13,10 +13,10 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from mcp import Client
 from pydantic import BaseModel
 
-from siliconscout.agents import ROOT, SERVER, gemini
+from siliconscout.agents import ROOT, SERVER
 from siliconscout.evaluate import read_runs
 from siliconscout.ontology import DTS
-from siliconscout.team import MODEL, commit, failed, new_folder, run_once, workshop_server
+from siliconscout.team import THINKING, commit, failed, new_folder, run_once, team_model, workshop_server
 from siliconscout.workshop import LINUX
 
 RUNS = ROOT / "evaluation" / "team_runs.jsonl"
@@ -61,14 +61,14 @@ async def team(place: str) -> dict:
 
 async def plain(place: str) -> dict:
     """One question without tools. Its edit goes through the same checks as the team's."""
-    model, name = gemini(per_minute=12, default=MODEL)
+    model, name = team_model()
     async with Client(SERVER) as reader:
         parts = (await reader.call_tool("past_fixes", {})).content
     case = next(case for part in parts if (case := json.loads(part.text))["id"] == "case01")
     text = (LINUX / DTS / FILE).read_text(encoding="utf-8")
     reply = await model.bind_tools([Answer]).ainvoke([SystemMessage(PLAIN), HumanMessage(
         f"Past fix:\n{json.dumps(case)}\n\nSuspicious place: {PLACES[place]}\n\n{FILE}:\n{text}")])
-    row = {"model": name, "commit": commit(), "settings": {"calls": 1}, "tokens": dict(reply.usage_metadata or {})}
+    row = {"model": name, "commit": commit(), "settings": {"calls": 1, "thinking": THINKING}, "tokens": dict(reply.usage_metadata or {})}
     if not reply.tool_calls:
         return row | {"outcome": "no answer", "reason": reply.text}
     answer = Answer(**reply.tool_calls[0]["args"])
