@@ -10,7 +10,7 @@ Each entry is written and committed before the experiment runs. The result is ad
 | [3](#3-are-the-places-that-the-swap-rule-flags-in-current-linux-real-mistakes) | Are the 17 flagged places real? | All 17 likely. Not confirmed by a maintainer |
 | [4](#4-can-the-team-take-a-flagged-place-to-a-checked-patch) | Can a team of agents go from a flagged place to a checked patch? | Yes in 2 of 3 runs (2 of 5 with earlier versions). A plain LLM found the edit 3 of 3 times, without evidence |
 | [5](#5-does-a-deadline-in-code-make-scout-more-reliable) | Does a deadline in code make Scout more reliable? | Half done: 16 of 32 runs |
-| [6](#6-does-the-deadline-help-on-a-second-model) | Does the deadline help on a second model? | Planned |
+| [6](#6-does-the-deadline-help-on-a-second-model) | Does the deadline help on a second model? | Not shown: 4 of 8 against 3 of 8, and one run worse on other cases |
 
 ## 0. Runs that were not planned here
 
@@ -444,3 +444,33 @@ not shown to help here.
 
 **Limits known before:** as in experiment 5. Also, DeepSeek may be weaker or stronger at SPARQL, so its numbers must not be compared
 with Gemini's to judge the deadline.
+
+### Result (27 December 2026, code `a3c9220`)
+
+All 32 runs finished, for 1.39 dollars by our count of tokens (not checked against the AWS bill). Every rule is in
+`evaluation/scout_runs_bedrock.jsonl`.
+
+| | Old Scout | New Scout | Plain LLM |
+|---|---|---|---|
+| case01: last rule flags `lemans-evk` | 3 of 8 | **4 of 8** | 1 of 8 |
+| case01: ended without a rule that ran | 5 | 0 | – |
+| case01: last rule finds no place at all, or is stopped for time | 0 | 4 | 7 |
+| case07 and case17: usable | **2 of 4** | 1 of 4 | not run |
+
+**The deadline is not shown to help.** On case01 it is one run better, which can be chance, and the guess of 6 or more was wrong. On case07
+and case17 together it is one run worse. The plan named that as proof that we are wrong, and so it is.
+
+**What it did change:** new Scout tested its first rule at reply 5 in all 12 runs. Old Scout tried its first at reply 6 to 10, and in 5 of 12
+runs never. On case01 the deadline turned "no rule" into "a rule that finds nothing".
+
+**Why, from the records:**
+
+- **An empty result ends the deadline.** A rule that runs and finds 0 places counts as tested, so Scout goes back to reading. This happened in
+  three of the four failed case01 runs.
+- **The last rule wins, even if it is worse.** In the fourth, case01 run 7, a rule with 7 places was replaced by one with 0.
+- **The empty rules have plain mistakes in how they use the graph,** such as `ss:name "vdda-phy-supply"` where the graph says `vdda-phy`.
+
+**Scout still beats the plain LLM here,** 4 or 3 of 8 against 1 of 8, because it can test its rule. A swap rule that flags all 17 known places
+came out of each of the 7 successful Scout runs.
+
+**What it does not show:** anything about Gemini, where experiment 5 is still open. 8 runs and 4 runs are few.
