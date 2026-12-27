@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-[Code](#code) · [Ontology](#ontology) · [MCP tools](#mcp-tools) · [Agents](#agents) · [Scoring](#scoring) ·
+[Code](#code) · [Ontology](#ontology) · [MCP tools](#mcp-tools) · [Agents](#agents) · [Patch team](#patch-team) · [Scoring](#scoring) ·
 [The hand-written swap rule](#the-hand-written-swap-rule)
 
 ## Code
@@ -12,9 +12,15 @@
 | `dts.py` | Reads a whole board (includes, overrides, deletes) and keeps the file and line of every value. |
 | `bindings.py` | Reads the hardware rule files and works out which supplies a block needs on each chip. |
 | `ontology.py`, `schema.ttl` | Put both into one OWL/RDF graph. |
-| `server.py` | MCP server that gives an agent three tools. |
+| `server.py` | MCP server that gives an agent four tools. |
 | `agents.py` | The Scout and Investigator agents, built with LangGraph. |
 | `evaluate.py` | Scores every system on the 15 `test` cases. |
+| `team.py` | The patch team: from a flagged place to a checked patch, built with LangGraph. |
+| `guard.py` | Decides every tool call of the team: allow, block or ask a person. |
+| `workshop.py` | Second MCP server: rule files, change history, a safe copy to edit, and the checks. |
+| `telemetry.py` | OpenTelemetry records of every step, saved per run. |
+| `live.py`, `live.html` | The local page that shows a run and takes the decision. |
+| `evaluate_team.py` | Runs experiment 4. |
 | `swap_rule.py` | The first rule, written by hand from case01, as a baseline. |
 
 ## Ontology
@@ -54,6 +60,7 @@ Limits:
 |---|---|
 | `query_ontology` | Runs a SPARQL SELECT on the graph. At most 100 rows. Its description holds the vocabulary and an example that compares similar boards. |
 | `past_fixes` | Returns the `teach` cases only. |
+| `similar_wiring` | Compares one supply setting with the same supplies on the same board and on others, with a count. |
 | `run_rule` | Runs a rule, which is a SPARQL SELECT that returns `?source`. Reports each suspicious place once. Refuses rules that depend on a name. |
 
 - The agent writes the queries, so `FROM` (can open local files) and `SERVICE` (calls other computers) are refused.
@@ -87,6 +94,72 @@ Safeguards in code, not in the prompt:
   investigated (3 by default).
 - Progress is saved after each step in `build/runs.sqlite`. If a run stops, the same command continues it.
 - Scout sees only the chosen case. It has no `past_fixes` tool, so it cannot look at the others.
+
+## Patch team
+
+```mermaid
+flowchart LR
+    S["Scout"] --> H["Hardware rules"] & B["Similar boards"] & C["Change history"]
+    H & B & C --> K["Skeptic"]
+    K -->|stands| F["Fixer"]
+    K -->|refuted, or too little evidence| X["stop"]
+    F --> T["Tester<br/>no LLM"]
+    T -->|failed, at most 3 tries| F
+    T -->|passed| P["a person"]
+    P -->|approved| W["saved patch"]
+```
+
+- **Three investigators work at the same time,** each with its own source: the binding files, the ontology, and Linux's
+  change history on GitHub. None sees what the others found.
+- **The Skeptic** gets the three reports and tries to prove that the place is correct.
+- **Code decides whether to go on,** not an agent: the Skeptic must fail to refute it, no investigator may call the place
+  correct, and at least two must support the mistake. The bindings say nothing about these voltages, so for this kind of
+  mistake the other two both have to.
+- **The Fixer** edits a copy of the board files. If a check fails, it gets the result back, at most three times.
+- **Instructions are skills:** `skills/<name>/SKILL.md` says what an agent should do. `guard.py` says what it may do.
+
+### The guard
+
+Every tool call passes `Guard.call`, also those made by code. An agent cannot be talked past it, because it reads no text
+except the call itself.
+
+| Decision | When |
+|---|---|
+| allow | The agent has this tool, and the file is a board file. |
+| block | A tool the agent does not have, a path outside the board files, an edit of any other file than the flagged one, a call that contains a key, or more than 12 calls. |
+| ask | Saving the patch. The approval holds the SHA-256 of the patch that was on the screen, so another patch does not pass. |
+
+A test plays the worst case: a commit message contains orders, and the agent obeys. Both of its calls are blocked.
+No tool can send anything, and the workshop process does not get the Gemini key.
+
+### An answer has to be backed
+
+A report counts only if it names places that a tool returned in that run, and at least one beyond the flagged lines.
+Otherwise it goes back to the agent. This shows that the source exists, not that the agent understood it. In a practice
+run an agent cited a real commit for a wrong conclusion.
+
+### The checks
+
+| Check | How |
+|---|---|
+| Nothing else changed | Both versions of the whole board are read and compared. |
+| The mistake is gone | Scout's rule flags the old version and not the new one. |
+| Linux's compiler accepts it | `dtc` from the same Linux commit, no new warning. |
+| The patch applies to Linux | `git apply --check` on the original file. |
+| Linux's patch checker accepts it | `checkpatch.pl`, apart from the signature that only a person may add. |
+| Voltages in the message are real | Each number is a limit or in the name of a regulator used here. |
+| Commits in the message exist | They are in the history of this file. |
+| Fixes names the change that caused it | That commit added the flagged line. The code writes the `Fixes:` line, not the agent. |
+| Left for a person to sign | No signature or review was made up. |
+
+If a tool is missing, the check says "not run". `dtbs_check` is not included, and nothing is tested on hardware.
+
+### Records
+
+Each run writes OpenTelemetry records to `build/runs/<run>/trace.jsonl`: agents, model calls with their tokens, tool calls
+with the guard's decision, refused answers and the person's decision. The names follow OpenTelemetry's conventions for
+generative AI. The live page reads this file and nothing else, so it can also replay a run. Set
+`OTEL_EXPORTER_OTLP_ENDPOINT` to send the records to a collector as well.
 
 ## Scoring
 

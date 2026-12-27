@@ -90,7 +90,7 @@ function read(list) {  // turns the OpenTelemetry records into what the page sho
   for (const e of list) {
     const a = e.attributes, name = a["gen_ai.agent.name"]; s.first ||= e.time; s.last = e.time;
     if (e.name.startsWith("invoke_agent")) { const x = agent(name);
-      if (e.event === "start") { x.state = "running"; x.times++; } else { x.state = "done"; x.seconds += e.seconds; if (a["agent.answer"]) x.answer = JSON.parse(a["agent.answer"]); } }
+      if (e.event === "start") { x.state = "running"; x.times++; s.latest = name; } else { x.state = "done"; x.seconds += e.seconds; if (a["agent.answer"]) x.answer = JSON.parse(a["agent.answer"]); } }
     if (e.event !== "end") continue;
     if (e.name.startsWith("chat")) { s.models++; s.input += a["gen_ai.usage.input_tokens"] || 0; s.output += a["gen_ai.usage.output_tokens"] || 0; }
     if (e.name.startsWith("execute_tool")) { const call = {who:name, tool:a["gen_ai.tool.name"], args:a["tool.arguments"], decision:a["guard.decision"], why:a["guard.reason"], result:a["tool.result"], worked:a["tool.worked"], time:e.time};
@@ -119,13 +119,13 @@ function draw(list, final) {
     map.append(stage);
   }
   const box = $("status"), waiting = final && running && s.outcome === "waiting for a person";
-  const text = error || (waiting ? "The patch is ready. It waits for your decision." : s.outcome || (list.length ? "The team is working." : ""));
+  const text = error || (waiting ? "The patch is ready. It waits for your decision." : final && !running && /^waiting/.test(s.outcome) ? "The patch passed its checks. This run was closed before anyone decided." : s.outcome || (list.length ? "The team is working." : ""));
   if (text) $("outcome").textContent = text[0].toUpperCase() + text.slice(1);
   box.className = error ? "bad" : s.outcome.startsWith("approved") ? "good" : /waiting/.test(s.outcome) ? "wait" : "";
   $("totals").textContent = list.length ? `${Math.round(s.last - s.first)} s · ${s.models} model calls · ${(s.input + s.output).toLocaleString("en")} tokens · free model` : "";
-  drawDetail(s.agents[picked]); drawGuard(s.calls); drawDecision(done, waiting);
+  drawDetail(picked || s.latest, s.agents[picked || s.latest]); drawGuard(s.calls); drawDecision(done, waiting);
 }
-function drawDetail(x) {
+function drawDetail(picked, x) {
   const body = $("detail-body"); body.className = ""; $("detail-title").textContent = picked === "Person" ? "Your decision" : picked || "Evidence"; body.replaceChildren();
   if (!picked) return body.append(el("p", "Pick an agent above to see what it found, and where.", "soft"));
   if (!x || x.state === "idle") return body.append(el("p", "Has not started.", "soft"));
